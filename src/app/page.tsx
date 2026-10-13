@@ -1,4 +1,5 @@
 import { CockpitView } from "./components/cockpit-view";
+import { FlightProfileDrawer } from "./components/flight-profile-drawer";
 import { SimulatorHeader } from "./components/simulator-header";
 import { SystemPanel } from "./components/system-panel";
 import { SystemTabProvider } from "./components/system-tab-context";
@@ -16,7 +17,7 @@ export default function Home() {
             <SystemTabProvider>
               <main className="flex h-dvh min-h-screen flex-col overflow-y-auto bg-sim-bg bg-[linear-gradient(var(--color-sim-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-sim-grid)_1px,transparent_1px)] bg-size-[20px_20px] font-sim-sans text-[10px]/[1.25] tracking-[0.045em] lg:landscape:overflow-hidden">
                 <SimulatorHeader />
-                <section className="flex flex-1 min-h-0 flex-col border-b border-sim-border-subtle lg:landscape:grid lg:landscape:grid-cols-[44%_56%]">
+                <section className="relative flex flex-1 min-h-0 flex-col border-b border-sim-border-subtle lg:landscape:grid lg:landscape:grid-cols-[44%_56%]">
                   {/* En vertical: SYSTEM arriba (order-1). En horizontal: derecha (order-2) */}
                   <div
                     id="system-section"
@@ -42,6 +43,8 @@ export default function Home() {
                       <CockpitView />
                     </div>
                   </div>
+
+                  <FlightProfileDrawer />
                 </section>
               </main>
             </SystemTabProvider>

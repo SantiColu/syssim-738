@@ -14,6 +14,7 @@ import { useOutflowValve } from "../simulation/ecs/outflow-valve-store";
 import { useRamDoor } from "../simulation/ecs/ram-door-store";
 import { PACK_TRIP_SENSORS, PACK_TRIP_STAGES, type PackTripStage } from "../simulation/ecs/pack-trip";
 import { DUCT_OVERHEAT_SENSORS, isTrimValveOpen } from "../simulation/ecs/zone-temp";
+import { useFlightPhase } from "../simulation/flight/flight-phase-store";
 import type { TrimZone } from "../simulation/pneumatic/runtime-state";
 import { getTemperatureColor } from "../simulation/pneumatic/types";
 import { AC_DIST_BAY_Y, AFT_PRESSURE_BULKHEAD_Y, AFT_CARGO_Y } from "./lower-lobe-layer";
@@ -1237,7 +1238,7 @@ function useMixManifoldSupply() {
   const left = usePackSupply("L");
   const right = usePackSupply("R");
   const { switches } = usePneumatic();
-  // No flight condition selector yet: the fans follow their ground logic.
+  const { info: flight } = useFlightPhase();
   const fans = recircFansRunning({
     lSwitchAuto: switches.lRecircFan,
     rSwitchAuto: switches.rRecircFan,
@@ -1245,7 +1246,7 @@ function useMixManifoldSupply() {
     rPack: switches.rPack,
     lPackOperating: !left.packOff,
     rPackOperating: !right.packOff,
-    inFlight: false,
+    inFlight: !flight.onGround,
   });
   const [groundCart] = useGroundCart();
   // The mix manifold is fed by any running pack, recirculation fan or the
