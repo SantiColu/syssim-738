@@ -48,6 +48,7 @@ import {
   CheckValveGlyph,
   FAILED,
   FEED_TEXT,
+  FuelCasingLayer,
   FilterGlyph,
   FUEL,
   FuelLine,
@@ -58,6 +59,7 @@ import {
   PumpGlyph,
   REFUEL,
   SolenoidValveGlyph,
+  SystemTerminal,
   TankPort,
   VENT,
 } from "./fuel-system-layer";
@@ -124,7 +126,13 @@ const S_DEFUEL = 3.9;
 const FEED_DC = 0.5;
 const SPAR_VALVE = L(S_SPAR_VALVE, frontSparC(S_SPAR_VALVE) - 0.2);
 const FEED_TO_TEE: P[] = [L(S_PUMP.b, C_MANIFOLD), ...frontRoute(S_PUMP.b, S_DEFUEL, FEED_DC)];
-const TEE_TO_SPAR: P[] = [...frontRoute(S_DEFUEL, S_SPAR_VALVE, FEED_DC), SPAR_VALVE];
+/** Along the band to 5,1 m, a short run outboard and a square turn forward to the valve (no acute bend). */
+const FEED_BAND_END_S = 5.1;
+const TEE_TO_SPAR: P[] = [
+  ...frontRoute(S_DEFUEL, FEED_BAND_END_S, FEED_DC),
+  L(S_SPAR_VALVE, frontSparC(FEED_BAND_END_S) + FEED_DC),
+  SPAR_VALVE,
+];
 // En el motor, las mismas posiciones que el original (filtro y válvula del HMU)
 const ENGINE_FUEL_LINE_X = 309;
 const ENGINE_VALVE: P = [ENGINE_FUEL_LINE_X, 225];
@@ -142,7 +150,7 @@ const C_APU = 19.7;
 export const TP5_APU_FUEL_SHUTOFF_VALVE_AT: P = L(0.8, C_APU);
 const APU_TAP: P[] = [L(S_APU_TEE, C_MANIFOLD), L(S_APU_TEE, C_APU), TP5_APU_FUEL_SHUTOFF_VALVE_AT];
 /** Línea del APU desde la válvula de corte, compartida con la capa de fuego. */
-export const TP5_APU_FUEL_LINE: P[] = [TP5_APU_FUEL_SHUTOFF_VALVE_AT, L(0.35, C_APU), [375.6, Y(C_APU)], [375.6, 503.6]];
+export const TP5_APU_FUEL_LINE: P[] = [TP5_APU_FUEL_SHUTOFF_VALVE_AT, L(0.35, C_APU), [375.6, Y(C_APU)], [375.6, 499.7]];
 
 // Transferencia: válvulas (9) en la costilla estanca y detectores de nivel (10)
 const TRANSFER_AT: Record<Tp5TransferValveId, P> = {
@@ -160,7 +168,8 @@ const DETECTOR_AT: Record<Tp5DetectorId, P> = {
 };
 
 // Carga y descarga: receptáculo (11) en el ala derecha, troncal, válvulas de carga (12), descarga en tierra (13)
-const REFUEL_DC = 0.15;
+/** Troncal de carga detrás de los venteos de ascenso, como la galería del original. */
+const REFUEL_DC = 0.25;
 const S_RECEPTACLE = 7.7;
 /**
  * El TP lo dibuja 1 m delante del larguero delantero, pero a 7,7 m del eje el
@@ -201,10 +210,12 @@ const DEFUEL_LINE: P[] = [onSide("right", L(S_DEFUEL, frontSparC(S_DEFUEL) + FEE
 export const TP5_FUELING_PANEL_AT: P = [RECEPTACLE[0] + 3.2, RECEPTACLE[1] + 3];
 
 // Venteo (14-16)
-const S_SURGE = RIB22 + 0.7;
+// Apenas pasando la costilla 22: el canal desemboca en el surge tank, no lo recorre
+const S_SURGE = RIB22 + 0.25;
 const VENT_ROUTES: P[][] = [
-  frontRoute(SIDE_OF_BODY, S_SURGE, 0.75), // ascenso, interior
-  frontRoute(SPLIT + 0.9, S_SURGE, 0.35), // ascenso, exterior
+  // Ascenso: los dos canales pegados al larguero delantero, en paralelo, como en el original
+  frontRoute(SIDE_OF_BODY, S_SURGE, 0.05), // ascenso, interior
+  frontRoute(SPLIT + 0.9, S_SURGE, 0.14), // ascenso, exterior
   [L(7.75, rearSparC(7.75) - 0.12), L(S_SURGE, rearSparC(S_SURGE) - 0.12)], // picada, interior
 ];
 const OUTER_DIVE_VENT = L(RIB22, midChordC(RIB22));
@@ -615,11 +626,18 @@ function EngineSupply({ engine }: { engine: EngineId }) {
       />
       <FuelLine points={[s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] - 0.9]), s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] + 1])]} state={supply} flowing={running} width={0.6} />
       <FuelLine
-        points={[s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 1]), s([ENGINE_FUEL_LINE_X, 219])]}
+        points={[s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 1]), s([ENGINE_FUEL_LINE_X, 222])]}
         state={lights.engineValveOpen ? "pressure" : "none"}
         flowing={running}
         width={0.5}
         title={`Motor ${n}: HMU → inyectores`}
+      />
+      <SystemTerminal
+        at={s([ENGINE_FUEL_LINE_X, 222])}
+        direction="up"
+        label={`ENG ${n}`}
+        title={`Motor ${n} (CFM56-7B26): bomba del motor, HMU e inyectores`}
+        active={running}
       />
       <Tp5MotorValve
         valve={engine === "eng1" ? "spar1" : "spar2"}
@@ -684,6 +702,15 @@ function ApuSupply() {
         flowing={running}
         width={0.4}
         title="Línea del APU con camisa drenada por el fuselaje hasta el cono de cola (TP5 2.5)"
+      />
+      <SystemTerminal
+        at={TP5_APU_FUEL_LINE[TP5_APU_FUEL_LINE.length - 1]}
+        direction="down"
+        label="APU"
+        title="APU (cono de cola): toma combustible del colector izquierdo o, sin bombas, por succión del interior 1"
+        active={running}
+        offsetX={0.9}
+        size="small"
       />
       <Tp5MotorValve
         valve="apu"
@@ -906,6 +933,7 @@ function Vents() {
             <g key={i}>
               <FuelLine points={mirrorAll(side, route)} color={VENT} state="active" width={0.28} dash="0.5 0.45" />
               <TankPort at={onSide(side, route[0])} color={VENT} />
+              <TankPort at={onSide(side, route[route.length - 1])} color={VENT} />
             </g>
           ))}
           <TankPort at={onSide(side, OUTER_DIVE_VENT)} color={VENT} />
@@ -1007,24 +1035,26 @@ export function FuelTp5UnderLayer({ bleedShown }: { bleedShown: boolean }) {
 export function FuelTp5Layer({ onOpenFuelingPanel }: { onOpenFuelingPanel: () => void }) {
   return (
     <g data-layer="fuel-tp5" className="select-none" aria-label="Sistema de combustible del TP5">
-      <CollectorFlappers />
-      <VentTitles />
-      <FuelingStation onOpenPanel={onOpenFuelingPanel} />
-      <NgsModule />
-      <Manifold />
-      <ApuSupply />
-      <EngineSupply engine="eng1" />
-      <EngineSupply engine="eng2" />
-      <CrossfeedValve />
-      <Ejectors />
-      <Transfer />
-      {(Object.keys(PUMP_AT) as Tp5PumpId[]).map((pump) => (
-        <Tp5PumpControl key={pump} pump={pump} />
-      ))}
-      <TempSensor />
-      {(["outer1", "inner1", "inner2", "outer2"] as const).map((tank) => (
-        <TankLabel key={tank} tank={tank} />
-      ))}
+      <FuelCasingLayer>
+        <CollectorFlappers />
+        <VentTitles />
+        <FuelingStation onOpenPanel={onOpenFuelingPanel} />
+        <NgsModule />
+        <Manifold />
+        <ApuSupply />
+        <EngineSupply engine="eng1" />
+        <EngineSupply engine="eng2" />
+        <CrossfeedValve />
+        <Ejectors />
+        <Transfer />
+        {(Object.keys(PUMP_AT) as Tp5PumpId[]).map((pump) => (
+          <Tp5PumpControl key={pump} pump={pump} />
+        ))}
+        <TempSensor />
+        {(["outer1", "inner1", "inner2", "outer2"] as const).map((tank) => (
+          <TankLabel key={tank} tank={tank} />
+        ))}
+      </FuelCasingLayer>
     </g>
   );
 }
