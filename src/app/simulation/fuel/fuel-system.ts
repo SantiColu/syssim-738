@@ -5,6 +5,7 @@
 // travel and the center pump delays, and ticks the fuel flows.
 
 import type { EngineId } from "../fire/fire-protection";
+import type { FlightPhase } from "../flight/flight-phase";
 
 export type TankId = "tank1" | "center" | "tank2";
 export type MainTankId = "tank1" | "tank2";
@@ -74,10 +75,48 @@ export const MOTOR_VALVE_TRAVEL_MS = 2_000;
 // SP.12); ground transfer: a main tank pump delivers at least 20 000 lb/h
 // (JCT-0151). See docs/fuel-sources.
 export const ENGINE_IDLE_FUEL_FLOW_KG_S = 0.113;
+/**
+ * Consumo de un CFM56-7B26 por fase de vuelo (kg/s), compartido con el
+ * sistema del TP5. Rodaje, descenso y aterrizaje: ralentí del ciclo LTO de la
+ * OACI (7 %); despegue: 4396 kg/h (100 %, OACI); ascenso: 85 % del ciclo LTO
+ * (1,008 kg/s); crucero: 1244 kg/h, LRC con 70 t (FCOM PI); aproximación: 30 %
+ * del ciclo LTO (0,346 kg/s).
+ */
+export const ENGINE_FUEL_FLOW_KG_S: Record<FlightPhase, number> = {
+  GATE: ENGINE_IDLE_FUEL_FLOW_KG_S,
+  TAXI_OUT: ENGINE_IDLE_FUEL_FLOW_KG_S,
+  TAKEOFF: 4396 / 3600,
+  CLIMB: 1.008,
+  CRUISE: 1244 / 3600,
+  DESCENT: ENGINE_IDLE_FUEL_FLOW_KG_S,
+  APPROACH: 0.346,
+  LANDING: ENGINE_IDLE_FUEL_FLOW_KG_S,
+  TAXI_IN: ENGINE_IDLE_FUEL_FLOW_KG_S,
+};
 export const APU_FUEL_FLOW_KG_S = 160 / 3600;
 export const SCAVENGE_FLOW_KG_S = 200 / 3600;
 export const REFUEL_FLOW_KG_S = (1136 * FUEL_DENSITY_KG_PER_L) / 60;
 export const TRANSFER_FLOW_PER_PUMP_KG_S = 9071 / 3600;
+/**
+ * Descarga por succión del camión por las bypass valves (FCOM 12.20.2, JCT-0151
+ * 28-26). El caudal no está publicado: elección del simulador, el de una bomba.
+ */
+export const SUCTION_DEFUEL_FLOW_KG_S = TRANSFER_FLOW_PER_PUMP_KG_S;
+
+/**
+ * Fases en que funciona el NGS (FCOM 12.20.1): arranca después del despegue y
+ * sigue en ascenso, crucero, descenso, aterrizaje y un rato del rodaje (el
+ * simulador lo apaga al pasar a TAXI IN). En tierra antes del vuelo está apagado.
+ */
+export const NGS_OPERATING_PHASES: FlightPhase[] = ["CLIMB", "CRUISE", "DESCENT", "APPROACH", "LANDING"];
+
+/**
+ * En ascenso el aire disuelto que se libera del combustible se junta en la
+ * línea de succión: a gran altitud puede bajar el empuje o apagar el motor
+ * (FCOM 12.20.2). Ya en crucero el aire se agota y la succión vuelve a
+ * alcanzar. El simulador toma el caso desfavorable: sin succión en ascenso.
+ */
+export const SUCTION_UNRELIABLE_PHASES: FlightPhase[] = ["CLIMB"];
 
 export interface FireShutoffInputs {
   /** Engine fire switch pulled: closes the spar and engine fuel shutoff valves. */
@@ -86,6 +125,13 @@ export interface FireShutoffInputs {
   apuShutoff: boolean;
   /** The APU shuts itself down on a detected fire. */
   apuAutoShutdown: boolean;
+}
+
+export interface NgsInputs {
+  /** Fuego o humo detectado en las bodegas o en la cabina (baños). */
+  smokeDetected: boolean;
+  /** Sobretemperatura del pack izquierdo. */
+  leftPackOverheat: boolean;
 }
 
 export interface FuelSystemState {
@@ -117,6 +163,10 @@ export interface FuelSystemState {
   /** Engines and APU running: they stop when their fuel is cut. */
   running: Record<EngineId | "apu", boolean>;
   fire: FireShutoffInputs;
+  /** Fase de vuelo: consumo de los motores, succión y NGS. */
+  flightPhase: FlightPhase;
+  /** Condiciones de otros sistemas que apagan el NGS (FCOM 12.20.1). */
+  ngsInputs: NgsInputs;
 
   // Dynamic state
   valveOpen: Record<MotorValveId, boolean>;
@@ -158,6 +208,8 @@ export const INITIAL_FUEL_SYSTEM: FuelSystemState = {
   fuelTruckConnected: false,
   running: { eng1: true, eng2: true, apu: false },
   fire: { engineFireSwitch: byEngine(() => false), apuShutoff: false, apuAutoShutdown: false },
+  flightPhase: "GATE",
+  ngsInputs: { smokeDetected: false, leftPackOverheat: false },
   valveOpen: { spar1: true, spar2: true, crossfeed: false, apu: false },
   centerPumpAutoOff: { ctrL: false, ctrR: false },
   centerLowPressureCaution: { ctrL: false, ctrR: false },
@@ -253,6 +305,9 @@ export function manifoldPressure(state: FuelSystemState, side: FeedSide): Feed {
   return { kind: "pressure", pumps, tanks: pumps.map((pump) => PUMPS[pump].tank) };
 }
 
+/** La succión alcanza (no en ascenso, por el aire disuelto: FCOM 12.20.2). */
+export const suctionAvailable = (state: FuelSystemState) => !SUCTION_UNRELIABLE_PHASES.includes(state.flightPhase);
+
 /**
  * Fuel reaching an engine's manifold: pump pressure, or suction feed from its
  * own main tank through the bypass valve (FCOM 12.20.2). The center tank has
@@ -263,7 +318,7 @@ export function engineFeed(state: FuelSystemState, engine: EngineId): Feed {
   const pressure = manifoldPressure(state, side);
   if (pressure.kind === "pressure") return pressure;
   const tank = SIDE_MAIN_TANK[side];
-  return state.quantityKg[tank] > 0
+  return state.quantityKg[tank] > 0 && suctionAvailable(state)
     ? { kind: "suction", pumps: [], tanks: [tank] }
     : { kind: "none", pumps: [], tanks: [] };
 }
@@ -275,7 +330,7 @@ export function engineFeed(state: FuelSystemState, engine: EngineId): Feed {
 export function apuFeed(state: FuelSystemState): Feed {
   const pressure = manifoldPressure(state, "left");
   if (pressure.kind === "pressure") return pressure;
-  return state.quantityKg.tank1 > 0
+  return state.quantityKg.tank1 > 0 && suctionAvailable(state)
     ? { kind: "suction", pumps: [], tanks: ["tank1"] }
     : { kind: "none", pumps: [], tanks: [] };
 }
@@ -285,7 +340,11 @@ export function engineFuelCut(state: FuelSystemState, engine: EngineId): string 
   if (state.fire.engineFireSwitch[engine]) return "fire switch tirado (spar y engine valves cerradas)";
   if (state.startLevers[engine] === "CUTOFF") return "start lever en CUTOFF";
   if (!valveOpening(state, SPAR_VALVE[engine])) return "spar valve trabada cerrada";
-  if (engineFeed(state, engine).kind === "none") return "sin combustible en el manifold (ni presión ni succión)";
+  if (engineFeed(state, engine).kind === "none") {
+    return state.quantityKg[SIDE_MAIN_TANK[ENGINE_SIDE[engine]]] > 0 && !suctionAvailable(state)
+      ? "sin presión de bombas; en ascenso el aire disuelto corta la succión (FCOM 12.20.2)"
+      : "sin combustible en el manifold (ni presión ni succión)";
+  }
   return null;
 }
 
@@ -317,6 +376,24 @@ function transferFeed(state: FuelSystemState): Feed {
 }
 
 /**
+ * Descarga al camión por la manual defueling valve (FCOM 12.10.8, 12.20.3):
+ * con el camión conectado, la válvula abierta y ninguna fueling valve abierta.
+ * Con bombas, a presión desde lo que alimente el manifold derecho (el crossfeed
+ * suma el izquierdo). Sin bombas, el camión aspira por las bypass valves: sólo
+ * los tanques principales, y el 1 únicamente junto con el 2, por el crossfeed
+ * (JCT-0151 28-26).
+ */
+export function defuelFeed(state: FuelSystemState): Feed {
+  if (!state.manualDefuelValveOpen || !state.fuelTruckConnected) return { kind: "none", pumps: [], tanks: [] };
+  if (TANKS.some((tank) => fuelingValveOpen(state, tank))) return { kind: "none", pumps: [], tanks: [] };
+  const pressure = manifoldPressure(state, "right");
+  if (pressure.kind === "pressure") return pressure;
+  const sources: MainTankId[] = state.valveOpen.crossfeed ? ["tank1", "tank2"] : ["tank2"];
+  const tanks = sources.filter((tank) => state.quantityKg[tank] > 0);
+  return tanks.length > 0 ? { kind: "suction", pumps: [], tanks } : { kind: "none", pumps: [], tanks: [] };
+}
+
+/**
  * Fueling valve open: energized (switch OPEN, panel powered), fuel pressure
  * on it (truck, or pumps through the defuel valve) and its tank not full
  * (float switch).
@@ -327,6 +404,26 @@ export function fuelingValveOpen(state: FuelSystemState, tank: TankId): boolean 
   if (state.fuelTruckConnected) return true;
   const feed = transferFeed(state);
   return feed.kind === "pressure" && feed.tanks.some((source) => source !== tank);
+}
+
+// ---------------------------------------------------------------------------
+// NGS
+
+/**
+ * El NGS funciona en vuelo (FCOM 12.20.1) y se apaga solo con: avión en tierra
+ * (sin modo test), un motor parado en vuelo, fuego o humo en bodegas o cabina,
+ * sobretemperatura del pack izquierdo o la fueling valve del central abierta.
+ */
+export function ngsOperating(state: FuelSystemState): boolean {
+  return (
+    state.ngsStatus !== "inoperative" &&
+    NGS_OPERATING_PHASES.includes(state.flightPhase) &&
+    state.running.eng1 &&
+    state.running.eng2 &&
+    !state.ngsInputs.smokeDetected &&
+    !state.ngsInputs.leftPackOverheat &&
+    !fuelingValveOpen(state, "center")
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -408,11 +505,12 @@ export function getFuelIndications(state: FuelSystemState) {
           state.quantityKg[tank] < TANK_CAPACITY_KG[tank],
       ),
       transferFeed: transferFeed(state),
+      defuelFeed: defuelFeed(state),
     },
+    suctionAvailable: suctionAvailable(state),
     ngs: {
       status: state.ngsStatus,
-      /** The NGS shuts down on the ground (not in test mode) (FCOM 12.20.1). */
-      operating: false,
+      operating: ngsOperating(state),
     },
   };
 }
@@ -468,6 +566,8 @@ export type FuelSystemAction =
   | { type: "setManualDefuelValve"; open: boolean }
   | { type: "setFuelTruck"; connected: boolean }
   | { type: "syncFire"; fire: FireShutoffInputs }
+  | { type: "setFlightPhase"; phase: FlightPhase }
+  | { type: "setNgsInputs"; inputs: Partial<NgsInputs> }
   /** A motor valve has finished travelling to its command. */
   | { type: "completeValveTravel"; valve: MotorValveId }
   /** A center pump switch has been ON with low pressure past the delay. */
@@ -484,13 +584,18 @@ export function fuelFlows(state: FuelSystemState, seconds: number): Record<TankI
     for (const tank of tanks) delta[tank] -= kg / tanks.length;
   };
   for (const engine of ENGINES) {
-    if (state.running[engine]) drawFrom(engineFeed(state, engine).tanks, ENGINE_IDLE_FUEL_FLOW_KG_S * seconds);
+    if (state.running[engine]) {
+      drawFrom(engineFeed(state, engine).tanks, ENGINE_FUEL_FLOW_KG_S[state.flightPhase] * seconds);
+    }
   }
   if (state.running.apu) drawFrom(apuFeed(state).tanks, APU_FUEL_FLOW_KG_S * seconds);
   if (scavengeActive(state)) {
     delta.center -= SCAVENGE_FLOW_KG_S * seconds;
     delta.tank1 += SCAVENGE_FLOW_KG_S * seconds;
   }
+  const defuel = defuelFeed(state);
+  if (defuel.kind === "pressure") drawFrom(defuel.tanks, TRANSFER_FLOW_PER_PUMP_KG_S * defuel.pumps.length * seconds);
+  else if (defuel.kind === "suction") drawFrom(defuel.tanks, SUCTION_DEFUEL_FLOW_KG_S * seconds);
   const filling = TANKS.filter((tank) => fuelingValveOpen(state, tank));
   if (filling.length > 0) {
     if (state.fuelTruckConnected) {
@@ -557,6 +662,12 @@ function applyAction(state: FuelSystemState, action: FuelSystemAction): FuelSyst
       return { ...state, fuelTruckConnected: action.connected };
     case "syncFire":
       return { ...state, fire: action.fire };
+    case "setFlightPhase":
+      return state.flightPhase === action.phase ? state : { ...state, flightPhase: action.phase };
+    case "setNgsInputs": {
+      const ngsInputs = { ...state.ngsInputs, ...action.inputs };
+      return JSON.stringify(ngsInputs) === JSON.stringify(state.ngsInputs) ? state : { ...state, ngsInputs };
+    }
     case "completeValveTravel": {
       const { valve } = action;
       if (state.valveStuck[valve]) return state;

@@ -2,9 +2,11 @@
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import { useFire } from "../fire/fire-context";
+import { useFlightPhase } from "../flight/flight-phase-store";
 import {
   CENTER_LOW_PRESSURE_CAUTION_MS,
   CENTER_PUMP_AUTO_SHUTOFF_MS,
+  defuelFeed,
   fireShutoffInputs,
   fuelSystemReducer,
   fuelingValveOpen,
@@ -87,11 +89,22 @@ export function FuelProvider({ children }: { children: React.ReactNode }) {
 
   // Fire switches and the APU fire shutdown, adjusted during render like the
   // other cross-system links
-  const { indications: fire } = useFire();
+  const { state: fireState, indications: fire } = useFire();
   const fireInputs = fireShutoffInputs(fire);
   if (JSON.stringify(fireInputs) !== JSON.stringify(state.fire)) {
     dispatch({ type: "syncFire", fire: fireInputs });
   }
+  // Fuego o humo en bodegas o baños apaga el NGS (FCOM 12.20.1)
+  const smokeDetected =
+    Object.values(fire.cargo).some((cargo) => cargo.detection.smoke) ||
+    Object.values(fireState.lavatories).some((lavatory) => lavatory.smoke);
+  if (smokeDetected !== state.ngsInputs.smokeDetected) {
+    dispatch({ type: "setNgsInputs", inputs: { smokeDetected } });
+  }
+
+  // Fase de vuelo: consumo de los motores, succión y NGS
+  const { phase } = useFlightPhase();
+  if (phase !== state.flightPhase) dispatch({ type: "setFlightPhase", phase });
 
   useValveTravel("spar1", state, dispatch);
   useValveTravel("spar2", state, dispatch);
@@ -100,12 +113,13 @@ export function FuelProvider({ children }: { children: React.ReactNode }) {
   useCenterPumpTimers("ctrL", state, dispatch);
   useCenterPumpTimers("ctrR", state, dispatch);
 
-  // Fuel flows while anything burns, transfers or refuels
+  // Fuel flows while anything burns, transfers, refuels or defuels
   const flowing =
     state.running.eng1 ||
     state.running.eng2 ||
     state.running.apu ||
     scavengeActive(state) ||
+    defuelFeed(state).kind !== "none" ||
     TANKS.some((tank) => fuelingValveOpen(state, tank));
   useEffect(() => {
     if (!flowing) return;

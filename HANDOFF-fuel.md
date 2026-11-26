@@ -57,9 +57,9 @@ Checkpoints del trabajo sobre el sistema de combustible. Si la sesión se corta,
 - **No simulado:**
   - buses eléctricos (todo alimentado);
   - parpadeo de LOW PRESSURE por actitud;
-  - defueling a presión (succión del camión);
   - override manual de las fueling valves;
-  - tiempo de recorrido de la engine fuel shutoff valve.
+  - tiempo de recorrido de la engine fuel shutoff valve;
+  - la presión de sangrado que necesita el NGS (se supone disponible con los dos motores andando).
 
 ## Revisión posterior (segunda sesión)
 
@@ -102,3 +102,28 @@ Checkpoints del trabajo sobre el sistema de combustible. Si la sesión se corta,
 - [x] 5. Capa SYSTEM FUEL + tab + leyenda; reconciliar las válvulas de combustible de la capa FIRE
 - [x] 6. Resumen de estudio `docs/fuel-sources/RESUMEN-sistema-fuel.md` y README
 - [x] 7. Verificación: tests, lint, tsc, **un** build y prueba E2E en navegador
+
+## Revisión contra el FCOM 12 y el JCT-0151 (26/11/2026)
+
+Se contrastó el sistema con el FCOM cap. 12, el curso JCT-0151 (ATA 28) y la investigación del TP5
+(`../Unlp/.../TP5/docs/contexto/05_componentes_en_tanques.md`, decisión 26 de `09_decisiones.md`).
+
+- **Lógica** (`fuel-system.ts`, tests en `fuel-system-fcom.test.ts`):
+  - consumo de los motores por fase de vuelo (`ENGINE_FUEL_FLOW_KG_S`, compartido con la versión TP5);
+  - sin succión en ascenso: el aire disuelto corta la alimentación por succión (FCOM 12.20.2);
+  - NGS en vuelo (CLIMB a LANDING) y apagado por motor parado, humo en bodegas o baños, sobretemperatura
+    del pack izquierdo o fueling valve del central abierta; abre la `ngsShutoffValve` de la red neumática;
+  - descarga al camión por la manual defueling valve: a presión con las bombas, o por succión por las
+    bypass valves (tanque 2, y el 1 sólo junto con el 2 por el crossfeed). Caudal de succión: elección propia.
+- **Geometría** (`components/wing-geometry.ts`, compartida con la capa TP5):
+  - larguero trasero del cajón central a 19,02 m (pared del pozo del tren, como la capa de la bodega) que se
+    une a la línea del 65 % en el quiebre (5,1 m);
+  - costilla 5 en 4,74 m (antes 3,4 m) y costilla 8 a paso uniforme; bombas FWD/AFT, bypass, toma del APU y
+    jet pump de scavenge (atraviesa la costilla 5) corridos afuera de ella;
+  - crossfeed valve sobre el larguero trasero, lado derecho junto al costado del fuselaje;
+  - línea del APU desde el tanque 1, por el larguero trasero, hasta la shutoff valve detrás del larguero de
+    la sección central;
+  - líneas de carga al central y al tanque 1 por dentro de los tanques, detrás del larguero delantero.
+- **Inventario agregado**: 4 water scavenge ejectors, 5 sump drains, varillas de medición (6 + 6 + 4) y
+  sondas del FQIS (posiciones ilustrativas).
+

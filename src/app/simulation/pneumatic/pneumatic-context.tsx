@@ -4,6 +4,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -160,7 +161,8 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
   const [switches, setSwitches] = useState<PneumaticSwitchesState>(INITIAL_SWITCHES);
   const [airSources, setSourcesState] = useState<PneumaticSourcesState>(INITIAL_SOURCES);
   // Engines and APU run while they get fuel: the fuel system owns that state
-  const { state: fuel, dispatch: dispatchFuel } = useFuel();
+  const { state: fuel, indications: fuelIndications, dispatch: dispatchFuel } = useFuel();
+  const ngsOperating = fuelIndications.ngs.operating;
   const { eng1: eng1Running, eng2: eng2Running, apu: apuRunning } = fuel.running;
   const sourcesState = useMemo(
     () => ({ ...airSources, eng1Running, eng2Running, apuRunning }),
@@ -408,6 +410,10 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
     setPackTripSensors(INITIAL_PACK_TRIP_SENSORS);
 
   const isLeftPackTripOff = isPackTripped(packTripSensors, "L");
+  // La sobretemperatura del pack izquierdo apaga el NGS (FCOM 12.20.1)
+  useEffect(() => {
+    dispatchFuel({ type: "setNgsInputs", inputs: { leftPackOverheat: isLeftPackTripOff } });
+  }, [isLeftPackTripOff, dispatchFuel]);
   const isRightPackTripOff = isPackTripped(packTripSensors, "R");
 
   // Fire switches (FCOM 8.20.2-4): a pulled switch closes the bleed valve. It
@@ -431,8 +437,9 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
         bleedTripSensors,
         packTripSensors,
         fireShutoff,
+        ngsOperating,
       ),
-    [switches, sourcesState, manualValves, bleedTripSensors, packTripSensors, fireShutoff],
+    [switches, sourcesState, manualValves, bleedTripSensors, packTripSensors, fireShutoff, ngsOperating],
   );
 
   const solution = useMemo(

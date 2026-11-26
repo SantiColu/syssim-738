@@ -1,20 +1,24 @@
 "use client";
 
 // Fuel system (FCOM 12.20) in the plan view, in the same visual language as
-// the pneumatic network and the fire protection layer. Geometry comes from the
-// diagram of ../combustible (diagramas/generar_diagrama.py), drawn in this
-// same frame: wing box between the spars, rib 5 / 22 / 25 tank limits
-// (estimated), equipment locations from the NG maintenance course (JCT-0151)
-// and the FCOM schematic 12.20.5:
+// the pneumatic network and the fire protection layer. Geometry: wing box
+// between the spars, rib 5 / 22 / 25 tank limits and the center section rear
+// spar on the wheel well wall (./wing-geometry, measured in the TP5),
+// equipment locations from the NG maintenance course (JCT-0151) and the FCOM
+// schematic 12.20.5:
 //   - main tanks: FWD pump on the front spar, AFT pump on the rear spar, the
 //     engine bypass (suction) valve, rib 8 baffle check valves
-//   - center tank: L and R pumps on the rear spar (front wall of the main
-//     wheel well), crossfeed valve on the rear spar right of the centerline
+//   - center tank: L and R pumps and two water scavenge ejectors on the rear
+//     spar (front wall of the main wheel well), crossfeed valve on the rear
+//     spar next to the right side of body
 //   - spar valves on the front spar outboard of each strut, engine fuel
 //     shutoff valve and fuel filter on the engine
-//   - APU line from the left manifold through the APU fuel shutoff valve (rear
-//     spar, left wheel well) to the tailcone, APU bypass valve in tank No. 1
-//   - scavenge jet pump on the left front spar, driven by the No. 1 FWD pump
+//   - APU line from tank No. 1 (left manifold, APU bypass valve) through the
+//     center tank to the APU fuel shutoff valve (center section rear spar,
+//     left wheel well) and on to the tailcone
+//   - scavenge jet pump on the left front spar at rib 5, driven by the No. 1
+//     FWD pump; one water scavenge ejector per main tank on the rear spar
+//   - sump drains, measuring sticks and FQIS tank units (illustrative)
 //   - fueling station under the right wing leading edge (receptacle, fueling
 //     valves, diffuser to tank No. 2) and the manual defueling valve outboard
 //     of engine No. 2
@@ -53,48 +57,51 @@ import {
   type P,
 } from "./plan-view-glyphs";
 import { PlanViewPopover, type PlanView } from "./plan-view-popover";
+import {
+  frontSparC,
+  frontSparY,
+  midChordC,
+  RIB22,
+  RIB25,
+  RIB5,
+  rearSparRoute,
+  rearSparY,
+  ribAt,
+  SIDE_OF_BODY,
+  U,
+  wingBox,
+  X,
+  Y,
+} from "./wing-geometry";
 
 // ---------------------------------------------------------------------------
-// Geometry (metres: s = distance from the centerline, c = aft of the nose)
+// Geometry (metres: s = distance from the centerline, c = aft of the nose).
+// Spars and ribs come from ./wing-geometry, shared with the TP5 layer.
+//
+// Lines along the wing run in bands parallel to the front spar, so they never
+// overlap: vent channels just behind the spar, the refuel gallery behind
+// them and the engine feed manifold behind the gallery. The manifold only
+// crosses the gallery, square, on its way to the spar valve, and the engine
+// line runs inside the leading edge to the strut.
 
-const U = 13.3;
-const SIDE_OF_BODY = 1.88; // rib 1
-const RIB5 = 3.4;
-const RIB8 = 5.27;
-const RIB22 = 14.0;
-const RIB25 = 15.7;
-const X = (s: number) => 380 + s * U;
-const Y = (c: number) => 30 + c * U;
-/** Front spar at 15 % and rear spar at 65 % of the local chord. */
-const frontSparY = (s: number) => Y(15.88 + 0.501 * Math.max(Math.abs(s) - SIDE_OF_BODY, 0));
-const rearSparY = (s: number) => Y(18.42 + 0.382 * Math.max(Math.abs(s) - SIDE_OF_BODY, 0));
+const RIB8 = ribAt(8);
 /** Left side geometry, mirrored for the right side. */
 const onSide = (side: FeedSide, [x, y]: P): P => (side === "left" ? [x, y] : [mirrorX(x), y]);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pt = (x: number, y: number): P => [r2(x), r2(y)];
-
-/** Wing box between the spars from |s0| to |s1| (left wing). */
-function wingBox(s0: number, s1: number): P[] {
-  const knots = [s0, ...(s0 < SIDE_OF_BODY && SIDE_OF_BODY < s1 ? [SIDE_OF_BODY] : []), s1];
-  return [
-    ...knots.map((k) => pt(X(-k), frontSparY(k))),
-    ...[...knots].reverse().map((k) => pt(X(-k), rearSparY(k))),
-  ];
-}
+/** Left wing point `dc` m behind the front spar at |s|. */
+const behindFrontSpar = (s: number, dc: number): P => pt(X(-s), Y(frontSparC(s) + dc));
 
 const TANK_SHAPES: Record<TankId, P[]> = {
   tank1: wingBox(RIB5, RIB22),
   tank2: wingBox(RIB5, RIB22).map(([x, y]) => pt(mirrorX(x), y)),
-  center: [
-    pt(X(-RIB5), frontSparY(RIB5)),
-    pt(X(-SIDE_OF_BODY), frontSparY(0)),
-    pt(X(SIDE_OF_BODY), frontSparY(0)),
-    pt(X(RIB5), frontSparY(RIB5)),
-    pt(X(RIB5), rearSparY(RIB5)),
-    pt(X(SIDE_OF_BODY), rearSparY(0)),
-    pt(X(-SIDE_OF_BODY), rearSparY(0)),
-    pt(X(-RIB5), rearSparY(RIB5)),
-  ],
+  center: (() => {
+    const knots = [-RIB5, -SIDE_OF_BODY, SIDE_OF_BODY, RIB5];
+    return [
+      ...knots.map((s) => pt(X(s), frontSparY(s))),
+      ...[...knots].reverse().map((s) => pt(X(s), rearSparY(s))),
+    ];
+  })(),
 };
 const SURGE_SHAPE = wingBox(RIB22, RIB25);
 /** Surge tank label: outboard of the vent line to the NACA scoop, midway between the spars. */
@@ -102,21 +109,62 @@ const SURGE_LABEL_S = 15.2;
 const surgeLabelAt = (side: FeedSide): P =>
   onSide(side, pt(X(-SURGE_LABEL_S), (frontSparY(SURGE_LABEL_S) + rearSparY(SURGE_LABEL_S)) / 2));
 
-// Feed manifolds: the wing runs at y 272, the center tank run at y 260
-const WING_MANIFOLD_Y = 272;
-const CENTER_MANIFOLD_Y = 260;
-const SPAR_VALVE_S = SIDE_OF_BODY + ((WING_MANIFOLD_Y - 30) / U - 15.88) / 0.501;
-const LEFT = {
-  sparValve: pt(X(-SPAR_VALVE_S), WING_MANIFOLD_Y),
-  fwdPump: pt(X(-4.3), frontSparY(4.3) + 4.4),
-  aftPump: pt(X(-4.6), rearSparY(4.6) - 3.3),
-  bypass: pt(X(-5.8), 278),
-  ctrPump: pt(X(-1.15), rearSparY(0) - 3.2),
-  elbowOut: pt(X(-2.8), WING_MANIFOLD_Y),
-  elbowIn: pt(X(-2.35), CENTER_MANIFOLD_Y),
-  apuTee: pt(X(-3.1), WING_MANIFOLD_Y),
+// Bands behind the front spar (m)
+/** Vent channels: the center tank one right behind the spar, the main tank one behind it. */
+const VENT_DC = 0.05;
+const MAIN_VENT_DC = 0.14;
+const MANIFOLD_DC = 0.55;
+/** Refuel gallery: closer to the spar over the center tank, to pass forward of the NGS outlet. */
+const galleryDc = (s: number) => {
+  const a = Math.abs(s);
+  return a <= 2.4 ? 0.06 : a >= 2.8 ? 0.25 : 0.06 + ((a - 2.4) / 0.4) * 0.19;
 };
-const CROSSFEED_VALVE: P = [388, CENTER_MANIFOLD_Y];
+/** Refuel gallery point at signed `s`. */
+const galleryAt = (s: number): P => pt(X(s), Y(frontSparC(s) + galleryDc(s)));
+/** Refuel gallery from s0 to s1 (signed), with its bends. */
+function gallerySegment(s0: number, s1: number): P[] {
+  const bends = [-2.8, -2.4, -SIDE_OF_BODY, SIDE_OF_BODY, 2.4, 2.8].filter((k) => Math.min(s0, s1) < k && k < Math.max(s0, s1));
+  return [s0, ...(s0 < s1 ? bends : bends.reverse()), s1].map(galleryAt);
+}
+
+// Engine feed manifold: in each wing along the front spar band, from the
+// spar valve to s = 2.2 m, where it drops aft to the center tank run just
+// forward of the rear spar (center pumps and crossfeed)
+const manifoldAt = (s: number): P => behindFrontSpar(s, MANIFOLD_DC);
+/**
+ * Stations along the wing manifold (|s|, m). The main tank pumps are just
+ * outboard of rib 5 (JCT-0151, b737.org.uk pump locations): FWD by the front
+ * spar, AFT on the rear spar; the APU tap (left) and the defueling valve
+ * (right) between them; the spar valve outboard of the strut.
+ */
+const STA = { link: 2.2, fwd: 5.0, tap: 5.3, bypass: 5.6, aft: 5.9, spar: 6.2 };
+const CENTER_MANIFOLD_Y = r2(rearSparY(0) - 0.5 * U);
+const LEFT = {
+  manifoldEnd: manifoldAt(STA.spar),
+  /** Spar valve just forward of the front spar, outboard of the strut. */
+  sparValve: behindFrontSpar(STA.spar, -0.25),
+  fwdPump: behindFrontSpar(STA.fwd, 0.85),
+  aftPump: pt(X(-STA.aft), rearSparY(STA.aft) - 3.3),
+  bypassPort: behindFrontSpar(STA.bypass, 1.45),
+  bypassCheck: behindFrontSpar(STA.bypass, 1.0),
+  ctrPump: pt(X(-1.15), rearSparY(0) - 3.2),
+  linkTop: manifoldAt(STA.link),
+  linkBottom: pt(X(-STA.link), CENTER_MANIFOLD_Y),
+  apuTee: manifoldAt(STA.tap),
+};
+/**
+ * Crossfeed valve on the rear spar, right side of the center tank next to the
+ * side of body, reached from the right wheel well (JCT-0151 28-22). The line
+ * leaves the inboard end of the left center run, follows the rear spar and
+ * rises into the right center run.
+ */
+const CROSSFEED_Y = r2(rearSparY(0) - 0.07 * U);
+const CROSSFEED_JOIN_S = 1.75;
+const CROSSFEED_VALVE: P = pt(X(1.45), CROSSFEED_Y);
+const CROSSFEED_LEFT_END: P = pt(X(-0.6), CENTER_MANIFOLD_Y);
+const CROSSFEED_LEFT_DROP: P = pt(X(-0.6), CROSSFEED_Y);
+const CROSSFEED_RIGHT_RISE: P = pt(X(CROSSFEED_JOIN_S), CROSSFEED_Y);
+const CROSSFEED_RIGHT_JOIN: P = pt(X(CROSSFEED_JOIN_S), CENTER_MANIFOLD_Y);
 const PUMP_AT: Record<PumpId, P> = {
   aft1: LEFT.aftPump,
   fwd1: LEFT.fwdPump,
@@ -125,9 +173,20 @@ const PUMP_AT: Record<PumpId, P> = {
   fwd2: onSide("right", LEFT.fwdPump),
   aft2: onSide("right", LEFT.aftPump),
 };
+/** Where each pump discharges into the manifold. */
+const PUMP_OUTLET: Record<PumpId, P> = {
+  aft1: manifoldAt(STA.aft),
+  fwd1: manifoldAt(STA.fwd),
+  ctrL: [LEFT.ctrPump[0], CENTER_MANIFOLD_Y],
+  ctrR: [mirrorX(LEFT.ctrPump[0]), CENTER_MANIFOLD_Y],
+  fwd2: onSide("right", manifoldAt(STA.fwd)),
+  aft2: onSide("right", manifoldAt(STA.aft)),
+};
 
-// Engine supply: spar valve → strut → engine fuel shutoff valve on the engine
+// Engine supply: spar valve → along the leading edge to the strut → engine
+// fuel shutoff valve on the engine
 const ENGINE_FUEL_LINE_X = 309;
+const STRUT_S = (380 - ENGINE_FUEL_LINE_X) / U;
 /** Engine fuel shutoff valve on the engine, and the engine fuel filter. */
 const ENGINE_VALVE: P = [ENGINE_FUEL_LINE_X, 225];
 const ENGINE_FILTER: P = [ENGINE_FUEL_LINE_X, 231.5];
@@ -136,8 +195,7 @@ const FILTER_TO_VALVE: P[] = [[ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] - 0.9], [ENG
 const VALVE_TO_NOZZLES: P[] = [[ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 1], [ENGINE_FUEL_LINE_X, 219]];
 const ENGINE_LINE: P[] = [
   LEFT.sparValve,
-  [LEFT.sparValve[0], 250],
-  [ENGINE_FUEL_LINE_X, 244.5],
+  pt(ENGINE_FUEL_LINE_X, Y(frontSparC(STRUT_S) - 0.25)),
   [ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 2],
 ];
 
@@ -149,95 +207,102 @@ export const engineFuelValveAt = (engine: EngineId): P => onSide(ENGINE_SIDE[eng
 export const engineFuelLine = (engine: EngineId): P[] =>
   ENGINE_LINE.map((p) => onSide(ENGINE_SIDE[engine], p));
 
-// APU: left manifold → check → (APU bypass joins) → APU fuel shutoff valve on
-// the rear spar → along the left side of the fuselage to the tailcone
+// APU: the line starts in main tank No. 1 (left manifold, check valve; the
+// APU bypass valve joins it), runs inboard along the rear spar through the
+// center tank to the APU fuel shutoff valve on the center section rear spar
+// (left wheel well), then aft along the left side of the fuselage with a
+// shroud to the tailcone (JCT-0151 28-25)
+const APU_ROUTE_DC = 0.2;
+const APU_SOV_S = 1.6;
 /** APU fuel shutoff valve, shared with the fire layer. */
-export const APU_FUEL_SHUTOFF_VALVE_AT: P = pt(LEFT.apuTee[0], rearSparY(3.1) + 4);
-const APU_CHECK: P = [LEFT.apuTee[0], 274.6];
-const APU_BYPASS_IN: P = pt(X(-3.62), 279);
-const APU_LINE_X = 364;
+export const APU_FUEL_SHUTOFF_VALVE_AT: P = pt(X(-APU_SOV_S), rearSparY(APU_SOV_S) + 3.5);
+const APU_CHECK: P = [LEFT.apuTee[0], LEFT.apuTee[1] + 2.6];
+const APU_BYPASS_IN: P = pt(X(-5.1), 287);
+/** From the tank No. 1 tap to the shutoff valve (inside the tanks). */
+const APU_TANK_LINE: P[] = [
+  LEFT.apuTee,
+  pt(LEFT.apuTee[0], rearSparY(STA.tap) - APU_ROUTE_DC * U),
+  ...rearSparRoute(-STA.tap, -APU_SOV_S, APU_ROUTE_DC).slice(1),
+  APU_FUEL_SHUTOFF_VALVE_AT,
+];
 /** APU fuel line from the shutoff valve to the APU, shared with the fire layer. */
 export const APU_FUEL_LINE: P[] = [
   APU_FUEL_SHUTOFF_VALVE_AT,
-  [LEFT.apuTee[0], 294],
-  [APU_LINE_X, 306],
-  [APU_LINE_X, 488],
+  [APU_FUEL_SHUTOFF_VALVE_AT[0], 294],
+  [364, 306],
+  [364, 488],
   [375.6, 494.6],
   [375.6, 503.6],
 ];
 
-// Scavenge jet pump on the left front spar, inside tank No. 1: the motive
-// flow from the FWD 1 pump enters through the nozzle (inboard end), draws
-// center tank fuel in from the side and leaves through the diffuser
-// (outboard end) into the tank
-const JET_PUMP: P = pt(X(-3.65), 262);
+// Scavenge jet pump on the left front spar, through rib 5: the motive flow
+// from the FWD 1 pump enters through the nozzle (inboard end, center tank
+// side), draws center tank fuel in from below and leaves through the diffuser
+// (outboard end) into tank No. 1
+const JET_PUMP: P = behindFrontSpar(RIB5, 1.2);
 const JET_HALF_LENGTH = 1.08;
-const SCAVENGE_INLET: P = [372, 268];
-const SCAVENGE_SUCTION: P[] = [
-  SCAVENGE_INLET,
-  [SCAVENGE_INLET[0], 255],
-  [JET_PUMP[0] + 0.6, 255],
-  [JET_PUMP[0] + 0.6, JET_PUMP[1] - 0.55],
-];
-const SCAVENGE_MOTIVE_Y = 265.2;
+const SCAVENGE_INLET: P = pt(X(-3.6), JET_PUMP[1] + 3.1);
+const SCAVENGE_SUCTION: P[] = [SCAVENGE_INLET, [JET_PUMP[0] + 0.6, SCAVENGE_INLET[1]], [JET_PUMP[0] + 0.6, JET_PUMP[1] + 0.55]];
 const SCAVENGE_MOTIVE: P[] = [
-  [LEFT.fwdPump[0], SCAVENGE_MOTIVE_Y],
-  [JET_PUMP[0] + 2.3, SCAVENGE_MOTIVE_Y],
-  [JET_PUMP[0] + 2.3, JET_PUMP[1]],
+  [LEFT.fwdPump[0] + 1.3, LEFT.fwdPump[1]],
+  [JET_PUMP[0] + 3.3, LEFT.fwdPump[1]],
+  [JET_PUMP[0] + 3.3, JET_PUMP[1]],
   [JET_PUMP[0] + JET_HALF_LENGTH, JET_PUMP[1]],
 ];
 const SCAVENGE_OUTLET: P = [JET_PUMP[0] - 2.6, JET_PUMP[1]];
 
-// Fueling station under the right wing leading edge (D6-58325-7: 19.2 m aft
-// of the nose, 7.7 m right of the centerline)
+// Fueling: single point receptacle under the right wing (D6-58325-7: 19.2 m
+// aft of the nose, 7.7 m right of the centerline) on the refuel gallery,
+// which runs inside the tanks behind the front spar (the line to tank No. 1
+// crosses the center tank, JCT-0151 28-21) with a fueling valve in each tank
+// (FCOM 12.20.3); the manual defueling valve joins the right manifold to the
+// gallery outboard of engine No. 2
 const RECEPTACLE: P = pt(X(7.7), Y(19.2));
-const FUELING_VALVES_Y = RECEPTACLE[1] + 7;
-const FUELING_HEADER_Y = FUELING_VALVES_Y - 3;
-const FUELING_VALVE_X: Record<TankId, number> = {
-  tank1: RECEPTACLE[0] - 2,
-  center: RECEPTACLE[0] + 4.2,
-  tank2: RECEPTACLE[0] + 10.4,
-};
-const TANK2_OUTLET: P = pt(X(9.3), rearSparY(9.3) - 4.5);
-const DIFFUSER: P = [TANK2_OUTLET[0] + 3.5, FUELING_VALVES_Y + 6];
-function fuelingLine(tank: TankId): P[] {
-  const x = FUELING_VALVE_X[tank];
-  if (tank === "tank2") {
-    return [[x, FUELING_VALVES_Y + 2], [x, FUELING_VALVES_Y + 6], DIFFUSER, TANK2_OUTLET];
-  }
-  // Center and tank No. 1 lines run inboard aft of the rear spar
-  const offset = tank === "center" ? 6 : 8.6;
-  const route: P[] = [
-    [x, FUELING_VALVES_Y + 2],
-    [x, FUELING_VALVES_Y + offset + 4],
-    ...[7, 5, SIDE_OF_BODY].map((k) => pt(X(k), rearSparY(k) + offset)),
-  ];
-  if (tank === "center") {
-    return [...route, pt(X(0.5), rearSparY(0) + offset), pt(X(0.5), rearSparY(0) - 1.5)];
-  }
-  return [
-    ...route,
-    ...[SIDE_OF_BODY, 5, 8.8].map((k) => pt(X(-k), rearSparY(k) + offset)),
-    pt(X(-8.8), rearSparY(8.8) - 4),
-  ];
-}
-// Manual defueling valve on the right front spar, outboard of engine No. 2
-const DEFUEL_TEE: P = [onSide("right", LEFT.sparValve)[0] - 5, WING_MANIFOLD_Y];
-const DEFUEL_VALVE: P = pt(X(7.15), frontSparY(7.15) + 4);
-const DEFUEL_LINE: P[] = [
-  DEFUEL_TEE,
-  [DEFUEL_TEE[0], DEFUEL_VALVE[1]],
-  DEFUEL_VALVE,
-  [RECEPTACLE[0], DEFUEL_VALVE[1]],
-  [RECEPTACLE[0], RECEPTACLE[1] - 1.4],
+const GALLERY_NODES: { id: TankId | "defuel" | "receptacle"; s: number }[] = [
+  { id: "tank1", s: -4.85 },
+  { id: "center", s: 2.0 },
+  { id: "defuel", s: STA.tap },
+  { id: "receptacle", s: 7.7 },
+  { id: "tank2", s: 8.5 },
 ];
+const GALLERY_ANGLE = (Math.atan(0.501) * 180) / Math.PI;
+/** Fueling valve of each tank and the line from it to the tank outlet. */
+const FUELING_VALVE: Record<TankId, { at: P; angle: number; outlet: P[] }> = {
+  tank1: { at: galleryAt(-4.85), angle: -GALLERY_ANGLE, outlet: [galleryAt(-4.85), galleryAt(-5.2)] },
+  center: {
+    at: pt(X(2.0), Y(frontSparC(2.0) + 0.33)),
+    angle: 90,
+    outlet: [galleryAt(2.0), pt(X(2.0), Y(frontSparC(2.0) + 0.6))],
+  },
+  tank2: {
+    at: pt(X(8.5), Y(frontSparC(8.5) + 0.5)),
+    angle: 90,
+    outlet: [galleryAt(8.5), pt(X(8.5), Y(midChordC(8.5, 0.5)))],
+  },
+};
+/** Diffuser on the tank No. 2 line, which evens its filling rate with tank No. 1. */
+const DIFFUSER: P = pt(X(8.5), Y(midChordC(8.5, 0.5)) - 0.8);
+const DEFUEL_LINE: P[] = [onSide("right", manifoldAt(STA.tap)), galleryAt(STA.tap)];
+const DEFUEL_VALVE: P = pt(DEFUEL_LINE[0][0], (DEFUEL_LINE[0][1] + DEFUEL_LINE[1][1]) / 2);
 /** Fueling panel door, beside the receptacle. */
-const FUELING_PANEL_AT: P = [RECEPTACLE[0] + 6.4, RECEPTACLE[1] - 1.2];
+const FUELING_PANEL_AT: P = [RECEPTACLE[0] + 1.5, RECEPTACLE[1] + 4.5];
 
-// Vents: tank vent channels under the upper skin to the surge tanks, NACA
-// scoop at 14.7 m (D6-58325-7), float valve and drain check at rib 22
+// Vents: tank vent channels under the upper skin to the surge tanks (the
+// center tank vents to both), NACA scoop at 14.7 m (D6-58325-7), float valve
+// and drain check at rib 22
+/** Center tank vent channel: from the center tank to the surge tank of each side. */
 function ventRoute(side: FeedSide): P[] {
-  return [2.6, RIB5, 8, 12, RIB22 + 0.35].map((k) => onSide(side, pt(X(-k), frontSparY(k) + 1.3)));
+  return [3.0, RIB5, 8, 12, RIB22 + 0.35].map((k) => onSide(side, behindFrontSpar(k, VENT_DC)));
+}
+/**
+ * Main tank climb vent: channel from the inboard forward corner of the main
+ * tank (by rib 5, its high point nose up) to the surge tank. In cruise and
+ * descent the main tank vents through the float valve on rib 22 instead
+ * (JCT-0151 28-13).
+ */
+const MAIN_VENT_INLET_S = 5.3;
+function mainVentRoute(side: FeedSide): P[] {
+  return [MAIN_VENT_INLET_S, 8, 12, RIB22 + 0.35].map((k) => onSide(side, behindFrontSpar(k, MAIN_VENT_DC)));
 }
 const ventScoop = (side: FeedSide) => onSide(side, pt(X(-14.7), Y(22.96)));
 const ventFloatValve = (side: FeedSide) => onSide(side, pt(X(-RIB22), frontSparY(RIB22) + 5));
@@ -245,6 +310,58 @@ const surgeDrainCheck = (side: FeedSide) => onSide(side, pt(X(-RIB22), rearSparY
 
 const TEMP_SENSOR: P = pt(X(-6.4), rearSparY(6.4) - 2.6);
 const TEMP_STEPS = [15, 35, 50, -20, -45];
+
+/**
+ * Water scavenge ejectors (JCT-0151 28-22): one per main tank and two in the
+ * center tank, on the rear spar. Driven by the boost pumps, they pick up water
+ * at the low point and discharge it into the pump inlets.
+ */
+const WATER_EJECTORS: { id: string; tank: TankId; pumps: PumpId[]; at: P }[] = [
+  { id: "tank1", tank: "tank1", pumps: ["fwd1", "aft1"], at: pt(X(-4.95), rearSparY(4.95) - 5.3) },
+  { id: "ctrL", tank: "center", pumps: ["ctrL"], at: pt(X(-0.25), rearSparY(0) - 3.2) },
+  { id: "ctrR", tank: "center", pumps: ["ctrR"], at: pt(X(0.25), rearSparY(0) - 3.2) },
+  { id: "tank2", tank: "tank2", pumps: ["fwd2", "aft2"], at: pt(X(4.95), rearSparY(4.95) - 5.3) },
+];
+/**
+ * Sump drain valves (JCT-0151 28-11): at the low point of each tank, on the
+ * lower skin. Main tanks just outboard of rib 5, surge tanks outboard of rib
+ * 22, center tank near its middle (opened with a rod from a door in the lower
+ * fuselage between the air conditioning access doors).
+ */
+const SUMP_DRAINS: { name: string; at: P }[] = [
+  { name: "main tank No. 1, just outboard of rib 5", at: pt(X(-5.0), Y(midChordC(5.0, 0.62))) },
+  { name: "main tank No. 2, just outboard of rib 5", at: pt(X(5.0), Y(midChordC(5.0, 0.62))) },
+  { name: "center tank, near its middle", at: pt(X(0), Y(midChordC(0, 0.45))) },
+  { name: "left surge tank, outboard of rib 22", at: pt(X(-(RIB22 + 0.4)), Y(midChordC(RIB22 + 0.4, 0.7))) },
+  { name: "right surge tank, outboard of rib 22", at: pt(X(RIB22 + 0.4), Y(midChordC(RIB22 + 0.4, 0.7))) },
+];
+/**
+ * Fuel measuring sticks (FCOM 12.10.8, JCT-0151 28-43): six per main tank
+ * (No. 3 to 8, inboard to outboard) and four in the center tank (No. 1 and 2
+ * on each side), in lower skin access panels. Spanwise stations estimated.
+ */
+const MEASURING_STICKS: { name: string; at: P }[] = [
+  ...[1.6, 3.4].flatMap((s, i) => [
+    { name: `center tank, left No. ${i + 1}`, at: pt(X(-s), Y(midChordC(s, 0.35))) },
+    { name: `center tank, right No. ${i + 1}`, at: pt(X(s), Y(midChordC(s, 0.35))) },
+  ]),
+  ...Array.from({ length: 6 }, (_, i) => 7.0 + i * 1.25).flatMap((s, i) => [
+    { name: `main tank No. 1, No. ${i + 3}`, at: pt(X(-s), Y(midChordC(s, 0.25))) },
+    { name: `main tank No. 2, No. ${i + 3}`, at: pt(X(s), Y(midChordC(s, 0.25))) },
+  ]),
+];
+/**
+ * FQIS tank units (JCT-0151 28-41): twelve per main tank and eight in the
+ * center tank, plus a compensator at each tank low point. Their positions are
+ * not published: illustrative spacing.
+ */
+const FQIS_UNITS: P[] = [
+  ...[0.4, 1.3, 2.7, 4.0].flatMap((s) => [pt(X(-s), Y(midChordC(s, 0.45))), pt(X(s), Y(midChordC(s, 0.45)))]),
+  ...Array.from({ length: 12 }, (_, i) => 6.6 + i * 0.64).flatMap((s) => [
+    pt(X(-s), Y(midChordC(s, 0.78))),
+    pt(X(s), Y(midChordC(s, 0.78))),
+  ]),
+];
 
 /**
  * NGS air separation module in the left pack bay, under the center tank: the
@@ -273,15 +390,15 @@ const QUANTITY_STEP_KG: Record<TankId, number> = { tank1: 250, center: 1000, tan
 // Colours
 
 /** Fuel feed: the FCOM schematic's magenta. */
-const FUEL = "#e879f9";
-const REFUEL = "#60a5fa";
-const VENT = "#2dd4bf";
+export const FUEL = "#e879f9";
+export const REFUEL = "#60a5fa";
+export const VENT = "#2dd4bf";
 const SCAVENGE = "#fb923c";
-const NEA = "#4ade80";
-const IDLE = "var(--color-sim-line-inactive)";
-const FAILED = "#71717a";
+export const NEA = "#4ade80";
+export const IDLE = "var(--color-sim-line-inactive)";
+export const FAILED = "#71717a";
 
-const FEED_TEXT: Record<FeedKind, string> = {
+export const FEED_TEXT: Record<FeedKind, string> = {
   pressure: "CON PRESIÓN DE BOMBAS",
   suction: "ALIMENTACIÓN POR SUCCIÓN",
   none: "sin presión",
@@ -294,7 +411,7 @@ const FEED_TEXT: Record<FeedKind, string> = {
  * Fuel line: dark casing, coloured core (dashed for suction feed), white dashes
  * running along it while fuel flows.
  */
-function FuelLine({
+export function FuelLine({
   points,
   color = FUEL,
   state,
@@ -334,7 +451,7 @@ function FuelLine({
 }
 
 /** Centrifugal AC pump: circle with the triangle pointing to its discharge. */
-function PumpGlyph({ state, angle = 0 }: { state: "operating" | "off" | "low" | "failed"; angle?: number }) {
+export function PumpGlyph({ state, angle = 0 }: { state: "operating" | "off" | "low" | "failed"; angle?: number }) {
   const stroke = state === "failed" ? FAILED : state === "low" ? AMBER : "#ffffff";
   return (
     <g transform={`rotate(${angle})`}>
@@ -355,7 +472,7 @@ function PumpGlyph({ state, angle = 0 }: { state: "operating" | "off" | "low" | 
 }
 
 /** Check valve: box with the flow arrow (allowed direction along +x). */
-function CheckValveGlyph({ x, y, angle }: { x: number; y: number; angle: number }) {
+export function CheckValveGlyph({ x, y, angle }: { x: number; y: number; angle: number }) {
   return (
     <g transform={`translate(${x} ${y}) rotate(${angle}) scale(0.32)`} className="pointer-events-none">
       <rect x="-2.8" y="-1.9" width="5.6" height="3.8" rx="0.5" className="fill-sim-surface stroke-white" strokeWidth="0.6" />
@@ -366,7 +483,7 @@ function CheckValveGlyph({ x, y, angle }: { x: number; y: number; angle: number 
 }
 
 /** Fueling valve: solenoid operated (override plunger), bow tie with an S. */
-function SolenoidValveGlyph({ open }: { open: boolean }) {
+export function SolenoidValveGlyph({ open }: { open: boolean }) {
   const color = open ? REFUEL : "#ffffff";
   return (
     <g transform="scale(0.32)">
@@ -386,7 +503,7 @@ function SolenoidValveGlyph({ open }: { open: boolean }) {
   );
 }
 
-function JetPumpGlyph({ active }: { active: boolean }) {
+export function JetPumpGlyph({ active }: { active: boolean }) {
   return (
     <g transform="scale(0.36)">
       <path
@@ -402,7 +519,7 @@ function JetPumpGlyph({ active }: { active: boolean }) {
 }
 
 /** Fuel filter: square with a mesh; amber when contaminated. */
-function FilterGlyph({ clogged }: { clogged: boolean }) {
+export function FilterGlyph({ clogged }: { clogged: boolean }) {
   const color = clogged ? AMBER : "#ffffff";
   return (
     <g>
@@ -412,7 +529,7 @@ function FilterGlyph({ clogged }: { clogged: boolean }) {
   );
 }
 
-function TankPort({ at, color }: { at: P; color: string }) {
+export function TankPort({ at, color }: { at: P; color: string }) {
   return <circle cx={at[0]} cy={at[1]} r="0.42" className="fill-sim-surface" stroke={color} strokeWidth="0.2" />;
 }
 
@@ -503,7 +620,7 @@ function TankValves() {
               />
             </g>
             <g transform={`translate(${fx} ${fy})`}>
-              <title>{`Fuel vent float valve · rib 22 · tanque ${side === "left" ? "1" : "2"} ↔ surge tank`}</title>
+              <title>{`Fuel vent float valve · rib 22 · tanque ${side === "left" ? "1" : "2"} ↔ surge tank: iguala la presión en crucero y descenso, cuando el extremo exterior es el punto alto (JCT-0151 28-13)`}</title>
               <circle r="0.7" className="fill-sim-surface" stroke={VENT} strokeWidth="0.2" />
               <circle cy="0.15" r="0.28" fill={VENT} />
             </g>
@@ -563,18 +680,23 @@ function useFeedState() {
   const delivering = new Set<PumpId>([
     ...(["eng1", "eng2"] as const).flatMap((engine) => (state.running[engine] ? indications.engines[engine].feed.pumps : [])),
     ...(state.running.apu ? indications.apu.feed.pumps : []),
-    // Ground transfer through the manual defueling valve
+    // Ground transfer through the manual defueling valve, or defueling to the truck
     ...(Object.values(indications.fueling.valveOpen).some(Boolean) ? indications.fueling.transferFeed.pumps : []),
+    ...indications.fueling.defuelFeed.pumps,
   ]);
+  const defuelSuction = (tank: "tank1" | "tank2") =>
+    indications.fueling.defuelFeed.kind === "suction" && indications.fueling.defuelFeed.tanks.includes(tank);
   const sideKind = (side: FeedSide): FeedKind => {
     if (pressure(side)) return "pressure";
     const engine: EngineId = side === "left" ? "eng1" : "eng2";
     const suction =
       (state.running[engine] && indications.engines[engine].feed.kind === "suction") ||
-      (side === "left" && state.running.apu && indications.apu.feed.kind === "suction");
-    return suction ? "suction" : "none";
+      (side === "left" && state.running.apu && indications.apu.feed.kind === "suction") ||
+      defuelSuction(side === "left" ? "tank1" : "tank2");
+    if (suction) return "suction";
+    return side === "right" && indications.fueling.defuelFeed.kind === "pressure" ? "pressure" : "none";
   };
-  return { state, indications, delivering, sideKind };
+  return { state, indications, delivering, sideKind, defuelSuction };
 }
 
 /**
@@ -588,22 +710,27 @@ const MANIFOLD_NODES: ManifoldNode[] = (() => {
     const n = s === "left" ? 1 : 2;
     const on = (p: P) => onSide(s, p);
     const nodes: (ManifoldNode | null)[] = [
-      { id: `spar${n}`, side: s, at: on(LEFT.sparValve) },
-      s === "right" ? { id: "defuel", side: s, at: DEFUEL_TEE } : null,
-      { id: `bypass${n}`, side: s, at: on([LEFT.bypass[0], WING_MANIFOLD_Y]) },
-      { id: `aft${n}`, side: s, at: [PUMP_AT[`aft${n}` as PumpId][0], WING_MANIFOLD_Y] },
-      { id: `fwd${n}`, side: s, at: [PUMP_AT[`fwd${n}` as PumpId][0], WING_MANIFOLD_Y] },
-      s === "left" ? { id: "apu", side: s, at: LEFT.apuTee } : null,
-      { id: `elbowOut${n}`, side: s, at: on(LEFT.elbowOut) },
-      { id: `elbowIn${n}`, side: s, at: on(LEFT.elbowIn) },
-      { id: s === "left" ? "ctrL" : "ctrR", side: s, at: [PUMP_AT[s === "left" ? "ctrL" : "ctrR"][0], CENTER_MANIFOLD_Y] },
+      { id: `spar${n}`, side: s, at: on(LEFT.manifoldEnd) },
+      { id: `aft${n}`, side: s, at: on(manifoldAt(STA.aft)) },
+      { id: `bypass${n}`, side: s, at: on(manifoldAt(STA.bypass)) },
+      s === "left" ? { id: "apu", side: s, at: LEFT.apuTee } : { id: "defuel", side: s, at: on(manifoldAt(STA.tap)) },
+      { id: `fwd${n}`, side: s, at: on(manifoldAt(STA.fwd)) },
+      { id: `linkTop${n}`, side: s, at: on(LEFT.linkTop) },
+      { id: `linkBottom${n}`, side: s, at: on(LEFT.linkBottom) },
+      s === "left" ? { id: "ctrL", side: s, at: [PUMP_AT.ctrL[0], CENTER_MANIFOLD_Y] } : null,
+      s === "left" ? { id: "xfLeftEnd", side: s, at: CROSSFEED_LEFT_END } : null,
+      s === "left" ? { id: "xfLeftDrop", side: s, at: CROSSFEED_LEFT_DROP } : null,
+      s === "right" ? { id: "xfRightJoin", side: s, at: CROSSFEED_RIGHT_JOIN } : null,
+      s === "right" ? { id: "xfRightRise", side: s, at: CROSSFEED_RIGHT_RISE } : null,
     ];
     return nodes.filter((node): node is ManifoldNode => node !== null);
   };
-  // Outboard to inboard on the left, the crossfeed, inboard to outboard on the right
+  // Outboard to inboard on the left, the crossfeed along the rear spar, inboard to outboard on the right
   return [...side("left"), { id: "crossfeed", side: "left", at: CROSSFEED_VALVE }, ...side("right").reverse()];
 })();
-const MANIFOLD_INDEX = new Map(MANIFOLD_NODES.map((node, i) => [node.id, i]));
+const MANIFOLD_INDEX_RAW = new Map(MANIFOLD_NODES.map((node, i) => [node.id, i]));
+/** The right center pump discharges into the right center run, inboard of the crossfeed join. */
+const manifoldIndex = (id: string) => MANIFOLD_INDEX_RAW.get(id === "ctrR" ? "xfRightJoin" : id)!;
 
 /**
  * Net fuel flow in each manifold segment (segment i joins nodes i and i + 1):
@@ -612,9 +739,9 @@ const MANIFOLD_INDEX = new Map(MANIFOLD_NODES.map((node, i) => [node.id, i]));
 function manifoldSegmentFlows(state: FuelSystemState, indications: FuelIndications): number[] {
   const flows = MANIFOLD_NODES.slice(1).map(() => 0);
   const route = (sources: string[], consumer: string) => {
-    const to = MANIFOLD_INDEX.get(consumer)!;
+    const to = manifoldIndex(consumer);
     for (const source of sources) {
-      const from = MANIFOLD_INDEX.get(source)!;
+      const from = manifoldIndex(source);
       const sign = to > from ? 1 : -1;
       for (let i = Math.min(from, to); i < Math.max(from, to); i++) flows[i] += sign / sources.length;
     }
@@ -628,13 +755,18 @@ function manifoldSegmentFlows(state: FuelSystemState, indications: FuelIndicatio
   }
   // The APU suction feed has its own line from tank No. 1
   if (state.running.apu && indications.apu.feed.kind === "pressure") route(indications.apu.feed.pumps, "apu");
-  const { transferFeed, valveOpen } = indications.fueling;
+  const { transferFeed, valveOpen, defuelFeed } = indications.fueling;
   if (transferFeed.kind === "pressure" && Object.values(valveOpen).some(Boolean)) route(transferFeed.pumps, "defuel");
+  // Defueling to the truck: pump pressure, or suction through the bypass valves
+  if (defuelFeed.kind === "pressure") route(defuelFeed.pumps, "defuel");
+  else if (defuelFeed.kind === "suction") {
+    route(defuelFeed.tanks.map((tank) => (tank === "tank1" ? "bypass1" : "bypass2")), "defuel");
+  }
   return flows;
 }
 
 function ManifoldLines() {
-  const { state, indications, delivering, sideKind } = useFeedState();
+  const { state, indications, delivering, sideKind, defuelSuction } = useFeedState();
   const flows = manifoldSegmentFlows(state, indications);
   return (
     <g data-fuel-zone="manifolds">
@@ -659,18 +791,28 @@ function ManifoldLines() {
         const engine: EngineId = side === "left" ? "eng1" : "eng2";
         const feed = indications.engines[engine].feed;
         const s = (p: P) => onSide(side, p);
-        const bypassFlow = state.running[engine] && feed.kind === "suction";
+        const bypassFlow =
+          (state.running[engine] && feed.kind === "suction") || defuelSuction(side === "left" ? "tank1" : "tank2");
         return (
           <g key={side}>
+            {/* Right center pump: short run inboard of the crossfeed join */}
+            {side === "right" && (
+              <FuelLine
+                points={delivering.has("ctrR") ? [[PUMP_AT.ctrR[0], CENTER_MANIFOLD_Y], CROSSFEED_RIGHT_JOIN] : [CROSSFEED_RIGHT_JOIN, [PUMP_AT.ctrR[0], CENTER_MANIFOLD_Y]]}
+                state={sideKind("right")}
+                flowing={delivering.has("ctrR")}
+                width={0.7}
+                title="Manifold de alimentación derecho (motor 2) · tramo de la bomba CTR R"
+              />
+            )}
             {/* Pumps → check valve → manifold */}
             {(side === "left" ? (["fwd1", "aft1", "ctrL"] as const) : (["fwd2", "aft2", "ctrR"] as const)).map((pump) => {
               const at = PUMP_AT[pump];
-              const manifoldY = PUMPS[pump].tank === "center" ? CENTER_MANIFOLD_Y : WING_MANIFOLD_Y;
               const operating = indications.pumps[pump].operating;
               return (
                 <FuelLine
                   key={pump}
-                  points={[at, [at[0], manifoldY]]}
+                  points={[at, PUMP_OUTLET[pump]]}
                   state={operating ? "pressure" : "none"}
                   flowing={delivering.has(pump)}
                   title={`Descarga de la bomba ${PUMPS[pump].label} (con check valve)`}
@@ -679,23 +821,25 @@ function ManifoldLines() {
             })}
             {/* Engine bypass valve: suction feed from the main tank */}
             <FuelLine
-              points={[s([LEFT.bypass[0], LEFT.bypass[1] + 6.5]), s([LEFT.bypass[0], WING_MANIFOLD_Y])]}
+              points={[s(LEFT.bypassPort), s(manifoldAt(STA.bypass))]}
               state={bypassFlow ? "suction" : "none"}
               flowing={bypassFlow}
               dash="0.9 0.6"
               width={0.45}
               title={`Línea de succión · engine bypass valve del tanque ${side === "left" ? "1" : "2"}`}
             />
-            <TankPort at={s([LEFT.bypass[0], LEFT.bypass[1] + 6.5])} color={bypassFlow ? FUEL : IDLE} />
+            <TankPort at={s(LEFT.bypassPort)} color={bypassFlow ? FUEL : IDLE} />
             <g>
               <title>{`Engine bypass valve · tanque ${side === "left" ? "1" : "2"} (alimentación por succión cuando no hay presión de bombas)`}</title>
-              <CheckValveGlyph x={s(LEFT.bypass)[0]} y={LEFT.bypass[1]} angle={-90} />
+              <CheckValveGlyph x={s(LEFT.bypassCheck)[0]} y={LEFT.bypassCheck[1]} angle={-90} />
             </g>
             {(side === "left" ? (["fwd1", "aft1", "ctrL"] as const) : (["fwd2", "aft2", "ctrR"] as const)).map((pump) => {
               const at = PUMP_AT[pump];
-              const manifoldY = PUMPS[pump].tank === "center" ? CENTER_MANIFOLD_Y : WING_MANIFOLD_Y;
-              const up = manifoldY < at[1];
-              return <CheckValveGlyph key={pump} x={at[0]} y={(at[1] + manifoldY) / 2 + (up ? 0 : 0.6)} angle={up ? -90 : 90} />;
+              const outlet = PUMP_OUTLET[pump];
+              const span = outlet[1] - at[1];
+              // Halfway along the discharge, clear of the pump body on short runs
+              const y = Math.abs(span) < 4 ? outlet[1] - Math.sign(span) * 1.1 : (at[1] + outlet[1]) / 2;
+              return <CheckValveGlyph key={pump} x={at[0]} y={y} angle={span < 0 ? -90 : 90} />;
             })}
           </g>
         );
@@ -721,7 +865,7 @@ function PumpControl({ pump }: { pump: PumpId }) {
         : !state.pumpSwitches[pump]
           ? "switch en OFF"
           : "SIN COMBUSTIBLE EN LA ENTRADA (baja presión)";
-  const discharge = PUMPS[pump].tank === "center" ? -90 : pump.startsWith("fwd") ? 90 : -90;
+  const discharge = -90;
   return (
     <g
       transform={`translate(${x} ${y})`}
@@ -792,13 +936,20 @@ function EngineSupply({ engine }: { engine: EngineId }) {
   const [fx, fy] = s(ENGINE_FILTER);
   return (
     <g data-fuel-zone={engine}>
-      {/* Spar valve → strut → engine pump and heat exchangers → filter */}
+      <FuelLine
+        points={[s(LEFT.manifoldEnd), s(LEFT.sparValve)]}
+        state={lights.feed.kind}
+        flowing={state.running[engine]}
+        width={0.6}
+        title={`Manifold de alimentación ${n} → spar valve (larguero delantero, afuera del pilón)`}
+      />
+      {/* Spar valve → leading edge → strut → engine pump and heat exchangers → filter */}
       <FuelLine
         points={[...engineFuelLine(engine).slice(0, -1), s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] + 0.9])]}
         state={supply}
         flowing={state.running[engine]}
         width={0.6}
-        title={`Línea de combustible al motor ${n} (spar valve → pilón → bomba del motor e intercambiadores → filtro)`}
+        title={`Línea de combustible al motor ${n} (spar valve → borde de ataque → pilón → bomba del motor e intercambiadores → filtro)`}
       />
       <FuelLine
         points={FILTER_TO_VALVE.map(s)}
@@ -841,7 +992,7 @@ Estado: ${clogged ? "CONTAMINADO · bypass inminente (luz FILTER BYPASS)" : "nor
         <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill="transparent" />
         <FilterGlyph clogged={clogged} />
       </g>
-      <TinyLabel x={s([LEFT.sparValve[0] - 1.6, 0])[0]} y={LEFT.sparValve[1] - 1.7} anchor={side === "left" ? "end" : "start"}>
+      <TinyLabel x={s([LEFT.sparValve[0] - 1.8, 0])[0]} y={LEFT.sparValve[1] + 0.4} anchor={side === "left" ? "end" : "start"}>
         SPAR
       </TinyLabel>
     </g>
@@ -855,7 +1006,7 @@ function CrossfeedValve() {
       at={CROSSFEED_VALVE}
       angle={0}
       name="Crossfeed valve"
-      note="larguero trasero, a la derecha del eje; motor DC (battery bus); une los manifolds de los motores 1 y 2"
+      note="larguero trasero, lado derecho del tanque central junto al costado del fuselaje, acceso por el pozo del tren derecho (JCT-0151); motor de 28 V CC (battery bus); une los manifolds de los motores 1 y 2"
     />
   );
 }
@@ -869,11 +1020,11 @@ function ApuSupply() {
   return (
     <g data-fuel-zone="apu">
       <FuelLine
-        points={[LEFT.apuTee, APU_FUEL_SHUTOFF_VALVE_AT]}
+        points={APU_TANK_LINE}
         state={feed.kind === "pressure" ? "pressure" : bypass ? "suction" : "none"}
         flowing={running}
         width={0.5}
-        title="Línea del APU desde el lado izquierdo del manifold"
+        title="Línea del APU: arranca en el tanque 1, atraviesa el tanque central por el larguero trasero hasta la shutoff valve (JCT-0151)"
       />
       <FuelLine
         points={[APU_BYPASS_IN, [LEFT.apuTee[0], APU_BYPASS_IN[1]]]}
@@ -900,7 +1051,7 @@ function ApuSupply() {
         at={APU_FUEL_SHUTOFF_VALVE_AT}
         angle={-90}
         name="APU fuel shutoff valve"
-        note="larguero trasero, hueco del tren izquierdo; motor DC; abre con el APU andando, la cierran el fire switch del APU y la manija del P28"
+        note="larguero trasero de la sección central, acceso por el pozo del tren izquierdo; motor de 28 V CC; abre con el APU andando, la cierran el fire switch del APU y la manija del P28"
       />
       <TinyLabel x={APU_FUEL_SHUTOFF_VALVE_AT[0] - 1.8} y={APU_FUEL_SHUTOFF_VALVE_AT[1]} anchor="end">
         APU
@@ -937,57 +1088,75 @@ Estado: ${active ? "TRANSFIRIENDO" : state.scavengeLatched ? "armado (falta la b
   );
 }
 
+/** Net fuel flow in each gallery segment (positive toward the right wing). */
+function gallerySegmentFlows(indications: FuelIndications, truck: boolean): number[] {
+  const flows = GALLERY_NODES.slice(1).map(() => 0);
+  const index = new Map(GALLERY_NODES.map((node, i) => [node.id, i]));
+  const route = (from: string, to: string) => {
+    const a = index.get(from as TankId)!;
+    const b = index.get(to as TankId)!;
+    for (let i = Math.min(a, b); i < Math.max(a, b); i++) flows[i] += b > a ? 1 : -1;
+  };
+  const { valveOpen, transferFeed, defuelFeed } = indications.fueling;
+  const source = truck ? "receptacle" : transferFeed.kind === "pressure" ? "defuel" : null;
+  if (source) {
+    for (const tank of Object.keys(valveOpen) as TankId[]) if (valveOpen[tank]) route(source, tank);
+  }
+  if (defuelFeed.kind !== "none") route("defuel", "receptacle");
+  return flows;
+}
+
 function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
   const { state, indications, dispatch } = useFuel();
   const { fueling } = indications;
   const truck = state.fuelTruckConnected;
-  const transfer = fueling.transferFeed.kind === "pressure" && (["tank1", "center", "tank2"] as const).some((t) => fueling.valveOpen[t]);
-  const headerLive = (truck && (["tank1", "center", "tank2"] as const).some((t) => fueling.valveOpen[t])) || transfer;
+  const flows = gallerySegmentFlows(indications, truck);
+  const galleryLive = truck || flows.some((flow) => flow !== 0);
   const defuelOpen = state.manualDefuelValveOpen;
+  const defueling = fueling.defuelFeed.kind !== "none";
+  const transfer = !truck && fueling.transferFeed.kind === "pressure" && Object.values(fueling.valveOpen).some(Boolean);
+  const tankName = (tank: TankId) => (tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`);
   return (
     <g data-fuel-zone="fueling">
-      {/* Receptacle → header → three fueling valves */}
+      {/* Refuel gallery behind the front spar */}
+      {flows.map((flow, i) => {
+        const a = GALLERY_NODES[i].s;
+        const b = GALLERY_NODES[i + 1].s;
+        return (
+          <FuelLine
+            key={i}
+            points={gallerySegment(flow < 0 ? b : a, flow < 0 ? a : b)}
+            color={REFUEL}
+            state={galleryLive ? "active" : "none"}
+            flowing={flow !== 0}
+            width={0.45}
+            title="Galería de carga: del receptáculo a la fueling valve de cada tanque, por dentro de los tanques detrás del larguero delantero (recorrido ilustrativo)"
+          />
+        );
+      })}
       <FuelLine
-        points={[RECEPTACLE, [RECEPTACLE[0], FUELING_HEADER_Y]]}
+        points={[RECEPTACLE, galleryAt(7.7)]}
         color={REFUEL}
-        state={truck || transfer ? "active" : "none"}
-        flowing={headerLive}
+        state={truck ? "active" : "none"}
+        flowing={truck && (flows.some((flow) => flow !== 0))}
         width={0.45}
       />
-      {/* Header: from the receptacle out to the fueling valves */}
-      {(
-        [
-          [RECEPTACLE[0], "tank1", ["tank1"]],
-          [RECEPTACLE[0], "center", ["center", "tank2"]],
-          [FUELING_VALVE_X.center, "tank2", ["tank2"]],
-        ] as const
-      ).map(([from, to, feeding]) => (
-        <FuelLine
-          key={to}
-          points={[[from, FUELING_HEADER_Y], [FUELING_VALVE_X[to], FUELING_HEADER_Y]]}
-          color={REFUEL}
-          state={truck || transfer ? "active" : "none"}
-          flowing={headerLive && feeding.some((tank) => fueling.valveOpen[tank])}
-          width={0.45}
-          title="Manifold de la estación de carga"
-        />
-      ))}
       {(["tank1", "center", "tank2"] as const).map((tank) => {
         const open = fueling.valveOpen[tank];
-        const x = FUELING_VALVE_X[tank];
+        const { at, angle, outlet } = FUELING_VALVE[tank];
         return (
           <g key={tank}>
-            <FuelLine points={[[x, FUELING_HEADER_Y], [x, FUELING_VALVES_Y + 2]]} color={REFUEL} state={open ? "active" : "none"} flowing={open} width={0.45} />
             <FuelLine
-              points={fuelingLine(tank)}
+              points={outlet}
               color={REFUEL}
               state={open ? "active" : "none"}
               flowing={open}
               width={0.45}
-              title={`Línea de carga al ${tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`}${tank === "tank2" ? " (con difusor)" : " (recorrido ilustrativo)"}`}
+              title={`Salida de la galería al ${tankName(tank)}${tank === "tank2" ? " (con difusor)" : ""}`}
             />
-            <g transform={`translate(${x} ${FUELING_VALVES_Y})`}>
-              <title>{`Fueling valve · ${tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`} (solenoide, con override manual)
+            <TankPort at={outlet[outlet.length - 1]} color={open ? REFUEL : IDLE} />
+            <g transform={`translate(${at[0]} ${at[1]}) rotate(${angle})`}>
+              <title>{`Fueling valve · ${tankName(tank)} (solenoide, con override manual)
 Estado: ${open ? "ABIERTA · cargando" : "CERRADA"}${state.fuelingValveSwitches[tank] ? " · switch OPEN" : ""}
 Se cierra sola con el tanque lleno (float switch)`}</title>
               <SolenoidValveGlyph open={open} />
@@ -995,19 +1164,21 @@ Se cierra sola con el tanque lleno (float switch)`}</title>
           </g>
         );
       })}
-      <rect x={DIFFUSER[0] - 0.7} y={DIFFUSER[1] - 0.55} width="1.4" height="1.1" className="fill-sim-surface" stroke={REFUEL} strokeWidth="0.2">
+      <rect x={DIFFUSER[0] - 0.55} y={DIFFUSER[1] - 0.7} width="1.1" height="1.4" className="fill-sim-surface" stroke={REFUEL} strokeWidth="0.2">
         <title>Difusor de la línea de carga del tanque 2 (iguala el llenado con el tanque 1)</title>
       </rect>
 
-      {/* Manual defueling valve: right manifold ↔ fueling station */}
+      {/* Manual defueling valve: right manifold ↔ refuel gallery */}
       <FuelLine
         points={DEFUEL_LINE}
         color={REFUEL}
         state={defuelOpen ? "active" : "none"}
-        flowing={transfer}
+        flowing={transfer || defueling}
         width={0.4}
         dash="1 0.5"
-        title="Línea de defueling / transferencia (manifold derecho ↔ estación de carga)"
+        title={`Línea de defueling / transferencia (manifold derecho ↔ galería de carga)${
+          defueling ? ` · DESCARGANDO AL CAMIÓN ${fueling.defuelFeed.kind === "pressure" ? "con las bombas" : "por succión (bypass valves)"}` : ""
+        }`}
       />
       <g
         data-sensor-id="fuel-defuel-valve"
@@ -1019,14 +1190,15 @@ Se cierra sola con el tanque lleno (float switch)`}</title>
         <ShutoffValve
           x={DEFUEL_VALVE[0]}
           y={DEFUEL_VALVE[1]}
-          angle={0}
+          angle={90}
           open={defuelOpen}
           title={`Manual defueling valve · larguero delantero derecho, afuera del motor 2
 Une el manifold del motor con la estación de carga para defueling y transferencia en tierra
+Con el camión conectado y ninguna fueling valve abierta, descarga: con bombas a presión; sin bombas, el camión aspira por las bypass valves (tanque 2, y el 1 sólo junto con el 2 por el crossfeed)
 Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarla" : "abrirla"})`}
         />
         <path
-          d={`M ${DEFUEL_VALVE[0]} ${DEFUEL_VALVE[1] - 0.75} V ${DEFUEL_VALVE[1] - 1.35} M ${DEFUEL_VALVE[0] - 0.45} ${DEFUEL_VALVE[1] - 1.35} H ${DEFUEL_VALVE[0] + 0.45}`}
+          d={`M ${DEFUEL_VALVE[0] + 0.75} ${DEFUEL_VALVE[1]} H ${DEFUEL_VALVE[0] + 1.35} M ${DEFUEL_VALVE[0] + 1.35} ${DEFUEL_VALVE[1] - 0.45} V ${DEFUEL_VALVE[1] + 0.45}`}
           className="stroke-white pointer-events-none"
           strokeWidth="0.2"
           strokeLinecap="round"
@@ -1050,7 +1222,7 @@ Al abrir la puerta se energiza el panel
         {(["tank2", "center", "tank1"] as const).map((tank, i) => (
           <circle key={tank} cx={-1.1 + i * 1.1} cy="0" r="0.32" fill={fueling.valveLightLit[tank] ? "#3b6bff" : "#3f3f46"} />
         ))}
-        <TinyLabel x={0} y={-1.85} className="fill-zinc-300">
+        <TinyLabel x={0} y={2.3} className="fill-zinc-300">
           P15
         </TinyLabel>
       </g>
@@ -1070,6 +1242,9 @@ function Vents() {
             <FuelLine points={route} color={VENT} state="active" width={0.3} dash="0.5 0.45" />
             <FuelLine points={[last, [sx, sy - 1.2]]} color={VENT} state="active" width={0.3} dash="0.5 0.45" />
             <TankPort at={route[0]} color={VENT} />
+            <FuelLine points={mainVentRoute(side)} color={VENT} state="active" width={0.3} dash="0.5 0.45" />
+            <TankPort at={mainVentRoute(side)[0]} color={VENT} />
+            <TankPort at={mainVentRoute(side)[mainVentRoute(side).length - 1]} color={VENT} />
             <g transform={`translate(${sx} ${sy})`}>
               <path d="M -0.9 0 L 0 -0.9 L 0.9 0 L 0.45 0.8 L -0.45 0.8 Z" fill={VENT} fillOpacity="0.2" stroke={VENT} strokeWidth="0.2" strokeLinejoin="round" />
             </g>
@@ -1087,10 +1262,18 @@ function VentScoops() {
       {(["left", "right"] as const).map((side) => {
         const [sx, sy] = ventScoop(side);
         return (
-          <circle key={side} cx={sx} cy={sy} r="1.2" fill="transparent">
-            <title>{`Venteo del surge tank ${side === "left" ? "izquierdo" : "derecho"}: toma NACA, flame arrestor y válvula de alivio en la misma tapa del intradós (14,7 m del eje)
+          <g key={side}>
+            <circle cx={sx} cy={sy} r="1.2" fill="transparent">
+              <title>{`Venteo del surge tank ${side === "left" ? "izquierdo" : "derecho"}: toma NACA, flame arrestor y válvula de alivio en la misma tapa del intradós (14,7 m del eje)
 Los canales de venteo van bajo el extradós desde cada tanque (el central a ambos surge tanks)`}</title>
-          </circle>
+            </circle>
+            <circle cx={ventRoute(side)[0][0]} cy={ventRoute(side)[0][1]} r="0.9" fill="transparent">
+              <title>{`Canal de venteo del tanque central → surge tank ${side === "left" ? "izquierdo" : "derecho"} (larguerillos y revestimiento superior, con válvulas de drenaje con flotante; JCT-0151 28-13). Recorrido ilustrativo`}</title>
+            </circle>
+            <circle cx={mainVentRoute(side)[0][0]} cy={mainVentRoute(side)[0][1]} r="0.9" fill="transparent">
+              <title>{`Venteo de ascenso del tanque ${side === "left" ? "1" : "2"}: boca en la esquina interior delantera (punto alto con la nariz arriba), canal hasta el surge tank. En crucero y descenso ventea por la fuel vent float valve de la costilla 22 (JCT-0151 28-13). Recorrido ilustrativo`}</title>
+            </circle>
+          </g>
         );
       })}
     </g>
@@ -1132,7 +1315,7 @@ const NGS_TEXT: Record<NgsStatus, string> = {
  * module, drawn like the network ducts (the network hides its own last stretch
  * and the NGS block while this layer is on).
  */
-function NgsBleedInlet() {
+export function NgsBleedInlet() {
   const { solution, runtimeState } = usePneumatic();
   const valveId = PNEUMATIC_NODE.ngsShutoffValve;
   const supply = solution.nodes[valveId];
@@ -1154,13 +1337,22 @@ function NgsBleedInlet() {
 }
 
 function NgsModule() {
-  const { state, dispatch } = useFuel();
+  const { state, indications, dispatch } = useFuel();
+  const operating = indications.ngs.operating;
   const next = NGS_CYCLE[(NGS_CYCLE.indexOf(state.ngsStatus) + 1) % NGS_CYCLE.length];
   const [x, y] = NGS_MODULE;
   return (
     <g data-fuel-zone="ngs">
-      <FuelLine points={[[x, y + 1.3], NEA_PORT]} color={NEA} state="none" width={0.35} dash="0.8 0.5" />
-      <TankPort at={NEA_PORT} color={IDLE} />
+      <FuelLine
+        points={[[x, y + 1.3], NEA_PORT]}
+        color={NEA}
+        state={operating ? "active" : "none"}
+        flowing={operating}
+        width={0.35}
+        dash="0.8 0.5"
+        title="Aire enriquecido en nitrógeno (NEA) al tanque central"
+      />
+      <TankPort at={NEA_PORT} color={operating ? NEA : IDLE} />
       <g
         transform={`translate(${x} ${y})`}
         data-sensor-id="fuel-ngs"
@@ -1170,7 +1362,9 @@ function NgsModule() {
       >
         <title>{`Nitrogen generation system (NGS) · módulo de separación de aire en la bahía de packs izquierda, bajo el tanque central
 Convierte aire de sangrado del ducto izquierdo en aire enriquecido en nitrógeno (NEA) para el tanque central
-En tierra está apagado y su shutoff valve cerrada (sólo funciona en vuelo o en modo test, FCOM 12.20.1)
+Funciona en vuelo, desde después del despegue hasta el aterrizaje (FCOM 12.20.1); en tierra está apagado y su shutoff valve cerrada
+Se apaga con un motor parado, fuego o humo en bodegas o cabina, sobretemperatura del pack izquierdo o la fueling valve del central abierta
+Estado: ${operating ? "FUNCIONANDO" : "apagado"}
 Indicador: ${NGS_TEXT[state.ngsStatus]} (clic para pasar a ${NGS_TEXT[next]})`}</title>
         <rect x={-NGS_HALF_WIDTH} y="-1.3" width={NGS_HALF_WIDTH * 2} height="2.6" rx="0.4" className="fill-sim-surface transition-colors group-hover:stroke-white" stroke={NEA} strokeWidth="0.25" />
         <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize="1.05" fontWeight="bold" fill={NEA} className="pointer-events-none font-sim-sans">
@@ -1203,6 +1397,55 @@ Luz: ${NGS_TEXT[state.ngsStatus]}
   );
 }
 
+/** Water scavenge ejectors: jet pumps driven by the boost pumps (no controls). */
+function WaterEjectors() {
+  const { indications } = useFuel();
+  return (
+    <g>
+      {WATER_EJECTORS.map(({ id, tank, pumps, at }) => {
+        const active = pumps.some((pump) => indications.pumps[pump].operating);
+        return (
+          <g key={id} transform={`translate(${at[0]} ${at[1]}) rotate(${at[0] < 380 ? 180 : 0}) scale(0.7)`}>
+            <title>{`Water scavenge ejector · ${tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`}, larguero trasero (JCT-0151 28-22)
+Jet pump movida por ${pumps.length > 1 ? "las bombas del tanque" : `la bomba ${PUMPS[pumps[0]].label}`}: toma el agua del punto bajo y la descarga en la entrada de las bombas
+Estado: ${active ? "FUNCIONANDO" : "detenido (sin bombas)"}`}</title>
+            <circle r="1.6" fill="transparent" />
+            <JetPumpGlyph active={active} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** Sump drains, measuring sticks and FQIS tank units: static equipment with its tooltip. */
+function TankEquipment() {
+  return (
+    <g>
+      {SUMP_DRAINS.map(({ name, at }) => (
+        <g key={name} transform={`translate(${at[0]} ${at[1]})`}>
+          <title>{`Sump drain valve · ${name} (JCT-0151 28-11): purga de agua y sedimentos desde el intradós`}</title>
+          <circle r="0.9" fill="transparent" />
+          <path d="M -0.45 -0.3 H 0.45 L 0 0.45 Z" fill="#f87171" />
+        </g>
+      ))}
+      {MEASURING_STICKS.map(({ name, at }) => (
+        <g key={name} transform={`translate(${at[0]} ${at[1]})`}>
+          <title>{`Fuel measuring stick · ${name} (FCOM 12.10.8): varilla magnética en una tapa del intradós; posición a lo largo del ala estimada`}</title>
+          <circle r="0.8" fill="transparent" />
+          <circle r="0.35" className="fill-none stroke-zinc-400" strokeWidth="0.14" />
+          <path d="M 0 -0.35 V 0.35" className="stroke-zinc-400" strokeWidth="0.14" />
+        </g>
+      ))}
+      {FQIS_UNITS.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r="0.22" className="fill-zinc-500">
+          <title>Tank unit (sonda capacitiva) del FQIS: 12 por tanque principal y 8 en el central (JCT-0151 28-41); posición ilustrativa</title>
+        </circle>
+      ))}
+    </g>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Layers
 
@@ -1231,6 +1474,8 @@ export function FuelSystemLayer({
   return (
     <g data-layer="fuel" className="select-none" aria-label="Sistema de combustible">
       <TankValves />
+      <TankEquipment />
+      <WaterEjectors />
       <VentScoops />
       <FuelingStation onOpenPanel={onOpenFuelingPanel} />
       <Scavenge />

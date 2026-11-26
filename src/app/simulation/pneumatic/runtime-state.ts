@@ -111,6 +111,8 @@ export function computeRuntimeState(
   bleedTripSensors?: Record<string, boolean>,
   packTripSensors?: Record<string, boolean>,
   fireShutoff?: FireSwitchShutoff,
+  /** El NGS está funcionando (lo decide el sistema de combustible, FCOM 12.20.1). */
+  ngsOperating = false,
 ): PneumaticRuntimeState {
   // Isolation valve logic per Boeing FCOM 2.10.2 & 2.20.2:
   // - CLOSE: closes isolation valve
@@ -226,8 +228,8 @@ export function computeRuntimeState(
     [PNEUMATIC_NODE.eng2CowlAntiIceValve]: {
       open: Boolean(switches.eng2AntiIce),
     },
-    // The NGS shuts down on the ground (FCOM 12.20.1): the simulator is always on the ground
-    [PNEUMATIC_NODE.ngsShutoffValve]: { open: false },
+    // The NGS runs in flight and shuts down on the ground (FCOM 12.20.1)
+    [PNEUMATIC_NODE.ngsShutoffValve]: { open: ngsOperating },
     [PNEUMATIC_NODE.eng1FanAirValve]: { open: Boolean(manualValves?.[PNEUMATIC_NODE.eng1FanAirValve]) },
     [PNEUMATIC_NODE.eng2FanAirValve]: { open: Boolean(manualValves?.[PNEUMATIC_NODE.eng2FanAirValve]) },
     [PNEUMATIC_NODE.eng1HighStageValve]: { open: Boolean(manualValves?.[PNEUMATIC_NODE.eng1HighStageValve]) },
