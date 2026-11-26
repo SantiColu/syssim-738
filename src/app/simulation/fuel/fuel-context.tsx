@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useReducer, useState } from "react";
+import { useAircraftVariant } from "../aircraft/aircraft-variant";
 import { useFire } from "../fire/fire-context";
 import { useFlightPhase } from "../flight/flight-phase-store";
 import {
@@ -113,14 +114,17 @@ export function FuelProvider({ children }: { children: React.ReactNode }) {
   useCenterPumpTimers("ctrL", state, dispatch);
   useCenterPumpTimers("ctrR", state, dispatch);
 
-  // Fuel flows while anything burns, transfers, refuels or defuels
+  // Fuel flows while anything burns, transfers or refuels, and only on the
+  // airplane being shown (the TP5 one keeps its own state meanwhile)
+  const { variant } = useAircraftVariant();
   const flowing =
-    state.running.eng1 ||
-    state.running.eng2 ||
-    state.running.apu ||
-    scavengeActive(state) ||
-    defuelFeed(state).kind !== "none" ||
-    TANKS.some((tank) => fuelingValveOpen(state, tank));
+    variant === "original" &&
+    (state.running.eng1 ||
+      state.running.eng2 ||
+      state.running.apu ||
+      scavengeActive(state) ||
+      defuelFeed(state).kind !== "none" ||
+      TANKS.some((tank) => fuelingValveOpen(state, tank)));
   useEffect(() => {
     if (!flowing) return;
     const timer = setInterval(

@@ -3,15 +3,19 @@ import { FlightProfileDrawer } from "./components/flight-profile-drawer";
 import { SimulatorHeader } from "./components/simulator-header";
 import { SystemPanel } from "./components/system-panel";
 import { SystemTabProvider } from "./components/system-tab-context";
+import { AircraftVariantProvider } from "./simulation/aircraft/aircraft-variant";
 import { FireProvider } from "./simulation/fire/fire-context";
 import { FuelProvider } from "./simulation/fuel/fuel-context";
+import { FuelTp5Provider } from "./simulation/fuel-tp5/fuel-tp5-context";
 import { PneumaticProvider } from "./simulation/pneumatic/pneumatic-context";
 import { MasterCautionProvider } from "./simulation/warning/master-caution-context";
 
 export default function Home() {
   return (
+    <AircraftVariantProvider>
     <FireProvider>
       <FuelProvider>
+      <FuelTp5Provider>
         <PneumaticProvider>
           <MasterCautionProvider>
             <SystemTabProvider>
@@ -50,7 +54,9 @@ export default function Home() {
             </SystemTabProvider>
           </MasterCautionProvider>
         </PneumaticProvider>
+      </FuelTp5Provider>
       </FuelProvider>
     </FireProvider>
+    </AircraftVariantProvider>
   );
 }

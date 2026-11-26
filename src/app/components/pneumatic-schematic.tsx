@@ -40,6 +40,14 @@ import {
   FuelSystemUnderLayer,
   NgsIndicatorPopover,
 } from "./fuel-system-layer";
+import {
+  FUEL_TP5_LEGEND,
+  FuelTp5Layer,
+  FuelTp5LegendIcon,
+  FuelTp5UnderLayer,
+  Tp5FuelingPanelPopover,
+} from "./fuel-tp5-layer";
+import { useAircraftVariant } from "../simulation/aircraft/aircraft-variant";
 
 const ARTBOARD_WIDTH = 760;
 const ARTBOARD_HEIGHT = 580;
@@ -131,6 +139,9 @@ export function PneumaticSchematic() {
   const showEcs = isActive("ecs");
   const showFire = isActive("fire");
   const showFuel = isActive("fuel");
+  // The FUEL layer draws the fuel system of the airplane being shown
+  const { variant } = useAircraftVariant();
+  const tp5 = variant === "tp5";
   const showAirLegend = showPneumatic || showEcs;
   const hiddenNetworkNodes = useMemo(
     () =>
@@ -421,7 +432,8 @@ export function PneumaticSchematic() {
             aria-hidden="true"
           />
           <LowerLobeLayer />
-          {showFuel && <FuelSystemUnderLayer bleedShown={showPneumatic && !showEcs} />}
+          {showFuel && !tp5 && <FuelSystemUnderLayer bleedShown={showPneumatic && !showEcs} />}
+          {showFuel && tp5 && <FuelTp5UnderLayer bleedShown={showPneumatic && !showEcs} />}
           {showFire && <FireProtectionUnderLayer fuelShown={showFuel} />}
           {showEcs && <OverheadDuctLayer />}
           {showPneumatic && (
@@ -445,9 +457,10 @@ export function PneumaticSchematic() {
             href="#boeing-737-800-outline"
           />
           {showEcs && <RamDoorsLayer />}
-          {showFuel && (
+          {showFuel && !tp5 && (
             <FuelSystemLayer onOpenFuelingPanel={openFuelingPanel} onOpenNgsIndicator={openNgsIndicator} />
           )}
+          {showFuel && tp5 && <FuelTp5Layer onOpenFuelingPanel={openFuelingPanel} />}
           {showFire && <FireProtectionLayer onOpenApuGroundPanel={openApuGroundPanel} fuelShown={showFuel} />}
           {showPneumatic && <AirDataProbesLayer />}
         </g>
@@ -456,10 +469,13 @@ export function PneumaticSchematic() {
       {showFire && openPanel === "apu-ground" && (
         <ApuGroundPanelPopover svgRef={mainSvgRef} view={view} onClose={closePanel} />
       )}
-      {showFuel && openPanel === "fueling" && (
+      {showFuel && !tp5 && openPanel === "fueling" && (
         <FuelingPanelPopover svgRef={mainSvgRef} view={view} onClose={closePanel} />
       )}
-      {showFuel && openPanel === "ngs" && (
+      {showFuel && tp5 && openPanel === "fueling" && (
+        <Tp5FuelingPanelPopover svgRef={mainSvgRef} view={view} onClose={closePanel} />
+      )}
+      {showFuel && !tp5 && openPanel === "ngs" && (
         <NgsIndicatorPopover svgRef={mainSvgRef} view={view} onClose={closePanel} />
       )}
 
@@ -652,12 +668,19 @@ export function PneumaticSchematic() {
         {showFuel && (
           <>
             <span className="h-4 shrink-0 border-l border-sim-border" aria-hidden="true" />
-            {FUEL_LEGEND.map((item) => (
+            {FUEL_LEGEND.filter((item) => !tp5 || (item.kind !== "scavenge" && item.kind !== "tank")).map((item) => (
               <span key={item.kind} className="flex shrink-0 items-center gap-0.5">
                 <FuelLegendIcon kind={item.kind} />
-                <span>{item.label}</span>
+                <span>{item.kind === "jet-pump" && tp5 ? "WATER EJECTOR" : item.label}</span>
               </span>
             ))}
+            {tp5 &&
+              FUEL_TP5_LEGEND.map((item) => (
+                <span key={item.kind} className="flex shrink-0 items-center gap-0.5">
+                  <FuelTp5LegendIcon kind={item.kind} />
+                  <span>{item.label}</span>
+                </span>
+              ))}
           </>
         )}
       </div>

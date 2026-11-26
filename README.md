@@ -18,6 +18,15 @@ El comportamiento se basa en el FCOM del 737 NG. Las referencias están en [docs
 | **Presurización** | Panel de altitud de cabina y panel de control de presurización |
 | **Anti-ice** | Wing y engine (cowl) anti-ice, sensores de sobrecalentamiento, WING-BODY OVERHEAT |
 | **Rain** | Window heat (incl. tests OVHT / PWR TEST), probe heat, limpiaparabrisas |
+
+### Versión del avión: ORIGINAL / TP5
+
+El botón **ORIGINAL / TP5** del header cambia el sistema de combustible por el rediseño del TP5 de Sistemas y Equipos de Aeronaves (alternativa B): dos tanques interiores de alimentación y dos exteriores de transferencia por gravedad, cuatro bombas que pueden alimentar los dos motores cada una, válvulas de transferencia con detectores de nivel, retención de succión y carga por un solo punto. El resto de los sistemas es el mismo. Cada versión conserva su estado al cambiar, y el tiempo solo corre en la que se muestra.
+
+- Modelo puro y tests: `src/app/simulation/fuel-tp5/` (constantes con la sección del TP de donde salen).
+- Vista en planta: `src/app/components/fuel-tp5-layer.tsx`; panel FUEL, display y panel de carga en `src/app/components/panels/tp5-*.tsx`.
+- Los demás sistemas leen el combustible activo con `useActiveFuel()` (`src/app/simulation/fuel/active-fuel.ts`).
+- Las alarmas se inhiben según la fase de vuelo (`TP5_ALERTS`); la fase también fija el consumo de los motores y el techo de succión.
 | **Fire protection** | Detección de overheat/fire de motores (doble lazo, OVHT DET), APU y wheel well; humo en bodegas (doble lazo, DET SELECT); botellas de motor, APU y cargo con squibs; fire switches (corte de combustible, bleed, hidráulico); tests FAULT/INOP, OVHT/FIRE, EXT y cargo; FIRE WARN / BELL CUTOUT; APU ground control panel; lavatorios |
 | **Fuel** | Tanques 1, central y 2 con su cantidad; seis bombas de CA (las del central con más presión y corte automático), succión, crossfeed, spar y engine fuel shutoff valves (start levers y fire switches), filtros, scavenge jet pump y alimentación del APU; panel FUEL con LOW PRESSURE, VALVE CLOSED y FILTER BYPASS; cantidad en el upper DU con alertas LOW, CONFIG e IMBAL; MASTER CAUTION FUEL; estación de carga (panel P15, camión, transferencia en tierra con la defueling valve); indicador del NGS |
 

@@ -37,7 +37,8 @@ import {
   type LavatoryId,
   type SmokeDetectorState,
 } from "../simulation/fire/fire-protection";
-import { useFuel } from "../simulation/fuel/fuel-context";
+import { useAircraftVariant } from "../simulation/aircraft/aircraft-variant";
+import { useActiveFuel } from "../simulation/fuel/active-fuel";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
 import {
   AC_DIST_BAY_Y,
@@ -66,6 +67,30 @@ import {
   engineFuelValveAt,
   sparValveAt,
 } from "./fuel-system-layer";
+import {
+  TP5_APU_FUEL_LINE,
+  TP5_APU_FUEL_SHUTOFF_VALVE_AT,
+  tp5EngineFuelLine,
+  tp5SparValveAt,
+} from "./fuel-tp5-layer";
+
+/** Where the fire switches' fuel valves are, on the airplane being shown (original or TP5). */
+function useFuelValveGeometry() {
+  const { variant } = useAircraftVariant();
+  return variant === "tp5"
+    ? {
+        sparValveAt: tp5SparValveAt,
+        engineFuelLine: tp5EngineFuelLine,
+        apuShutoffValveAt: TP5_APU_FUEL_SHUTOFF_VALVE_AT,
+        apuFuelLine: TP5_APU_FUEL_LINE,
+      }
+    : {
+        sparValveAt,
+        engineFuelLine,
+        apuShutoffValveAt: APU_FUEL_SHUTOFF_VALVE_AT,
+        apuFuelLine: APU_FUEL_LINE,
+      };
+}
 
 const DETECTOR_COLOR = "#d4d4d8";
 const FAILED_COLOR = "#71717a";
@@ -492,6 +517,7 @@ function EngineZoneGlow({ engine }: { engine: EngineId }) {
 
 function EngineServiceLines({ engine, fuelShown }: { engine: EngineId; fuelShown: boolean }) {
   const hyd: P[] = [[HYD_LINE_X, 263.2], [HYD_LINE_X, 242.6]];
+  const { engineFuelLine } = useFuelValveGeometry();
   return (
     <g>
       {/* The fuel layer draws the fuel line itself when it is on */}
@@ -503,12 +529,13 @@ function EngineServiceLines({ engine, fuelShown }: { engine: EngineId; fuelShown
 
 function EngineFireProtection({ engine, fuelShown }: { engine: EngineId; fuelShown: boolean }) {
   const { state, indications, dispatch } = useFire();
-  const { state: fuel, indications: fuelLights } = useFuel();
+  const fuel = useActiveFuel();
+  const { sparValveAt } = useFuelValveGeometry();
   const n = ENGINE_NUMBER[engine];
   const loops = state.engineLoops[engine];
   const shutoff = indications.engineShutoff[engine];
-  const sparOpen = fuel.valveOpen[engine === "eng1" ? "spar1" : "spar2"];
-  const engineValveOpen = fuelLights.engines[engine].engineValveOpen;
+  const sparOpen = fuel.sparValveOpen[engine];
+  const engineValveOpen = fuel.engineValveOpen[engine];
   const [sparX, sparY] = sparValveAt(engine);
   const [valveX, valveY] = engineFuelValveAt(engine);
   const side = (p: P) => onSide(engine, p);
@@ -775,9 +802,9 @@ function ApuInletDoor({ open }: { open: boolean }) {
 function ApuFireProtection({ fuelShown }: { fuelShown: boolean }) {
   const { state, indications, dispatch } = useFire();
   const { sourcesState } = usePneumatic();
-  const { state: fuel } = useFuel();
-  const fuelValveOpen = fuel.valveOpen.apu;
-  const [sovX, sovY] = APU_FUEL_SHUTOFF_VALVE_AT;
+  const { apuValveOpen: fuelValveOpen } = useActiveFuel();
+  const { apuShutoffValveAt } = useFuelValveGeometry();
+  const [sovX, sovY] = apuShutoffValveAt;
   const current = state.apuLoop;
   const next = APU_LOOP_CYCLE[(APU_LOOP_CYCLE.indexOf(current) + 1) % APU_LOOP_CYCLE.length];
   const shutoff = indications.apuShutoff;
@@ -883,9 +910,10 @@ Estado: ${APU_LOOP_TEXT[current]}
 
 function ApuTubing({ fuelShown }: { fuelShown: boolean }) {
   const { state } = useFire();
+  const { apuFuelLine } = useFuelValveGeometry();
   return (
     <g>
-      {!fuelShown && <ServiceLine points={APU_FUEL_LINE} />}
+      {!fuelShown && <ServiceLine points={apuFuelLine} />}
       <AgentTube
         points={APU_TUBE}
         {...tubeFlow(state.bottles.apu, "apu")}

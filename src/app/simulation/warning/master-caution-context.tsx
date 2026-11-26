@@ -4,8 +4,8 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { DUCT_OVERHEAT_SENSORS } from "../ecs/zone-temp";
 import { useFire } from "../fire/fire-context";
 import { overheatDetectionCautions, type FireIndications } from "../fire/fire-protection";
-import { useFuel } from "../fuel/fuel-context";
-import { fuelCautions, type FuelCaution } from "../fuel/fuel-system";
+import { useActiveFuel } from "../fuel/active-fuel";
+import type { FuelCaution } from "../fuel/fuel-system";
 import {
   PROBE_SYSTEM_MAP,
   usePneumatic,
@@ -103,8 +103,7 @@ const MasterCautionContext = createContext<MasterCautionContextValue | null>(nul
 export function MasterCautionProvider({ children }: { children: React.ReactNode }) {
   const pneumatic = usePneumatic();
   const { indications: fire, dispatch: dispatchFire } = useFire();
-  const { state: fuelState } = useFuel();
-  const fuel = useMemo(() => fuelCautions(fuelState), [fuelState]);
+  const { cautions: fuel } = useActiveFuel();
   const active = useMemo(() => getActiveCautions(pneumatic, fire, fuel), [pneumatic, fire, fuel]);
   const activeKey = active.map(({ id }) => id).join("|");
 

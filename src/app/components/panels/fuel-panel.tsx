@@ -6,14 +6,14 @@ import type { EngineId } from "../../simulation/fire/fire-protection";
 import { gaugeCoord, Screw } from "./panel-parts";
 import { AircraftToggleSwitch } from "./switches";
 
-const LIGHT_TEXT: Record<ValveLight, string> = {
+export const LIGHT_TEXT: Record<ValveLight, string> = {
   off: "apagada",
   dim: "tenue",
   bright: "brillante",
 };
 
 /** Annunciator light: blue valve lights go dim or bright, amber ones just light. */
-function FuelLight({
+export function FuelLight({
   lines,
   color,
   state,
@@ -34,7 +34,7 @@ function FuelLight({
 }
 
 /** FUEL TEMP indicator, −50 to +50 °C with 0 at the top (FCOM 12.10.1). */
-function FuelTempGauge({ celsius }: { celsius: number }) {
+export function FuelTempGauge({ celsius }: { celsius: number }) {
   const clamped = Math.max(-50, Math.min(50, celsius));
   const toDeg = (value: number) => value * 3;
   const ticks = Array.from({ length: 21 }, (_, i) => -50 + i * 5);

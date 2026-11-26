@@ -2,7 +2,7 @@
 
 import { useFire } from "../../simulation/fire/fire-context";
 import type { EngineId } from "../../simulation/fire/fire-protection";
-import { useFuel } from "../../simulation/fuel/fuel-context";
+import { useActiveFuel } from "../../simulation/fuel/active-fuel";
 
 /**
  * Engine start lever with the red fire light in its handle (-800 YW001-YW164,
@@ -12,9 +12,9 @@ import { useFuel } from "../../simulation/fuel/fuel-context";
  * view.
  */
 function StartLever({ engine, lit }: { engine: EngineId; lit: boolean }) {
-  const { state, dispatch } = useFuel();
+  const { startLevers, dispatch } = useActiveFuel();
   const n = engine === "eng1" ? 1 : 2;
-  const position = state.startLevers[engine];
+  const position = startLevers[engine];
   const next = position === "IDLE" ? "CUTOFF" : "IDLE";
   return (
     <button

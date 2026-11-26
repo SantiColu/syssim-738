@@ -7,8 +7,7 @@ import { PanelExportButton } from "./panel-export-button";
 import { PneumaticSchematic } from "./pneumatic-schematic";
 import { useSystemTab } from "./system-tab-context";
 
-import { FUEL_TIME_SCALES, useFuel } from "../simulation/fuel/fuel-context";
-import { engineStartBlocked } from "../simulation/fuel/fuel-system";
+import { useActiveFuel } from "../simulation/fuel/active-fuel";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
 
 type SystemView = "main" | "side";
@@ -21,11 +20,12 @@ export function SystemPanel() {
   const { isActive } = useSystemTab();
   // Starting needs fuel: a pulled fire switch, a stuck valve or an empty
   // manifold keep the engine or APU from starting.
-  const { state: fuel, indications: fuelLights, dispatch: dispatchFuel, timeScale, setTimeScale } = useFuel();
+  const fuel = useActiveFuel();
+  const { dispatch: dispatchFuel, timeScale, timeScales, setTimeScale } = fuel;
   const stoppedTitle = (name: string, blocked: string | null) =>
     `${name} · ${blocked ? `no arranca: ${blocked}` : "Click para arrancar (start lever a IDLE)"}`;
   const nextTimeScale =
-    FUEL_TIME_SCALES[(FUEL_TIME_SCALES.indexOf(timeScale) + 1) % FUEL_TIME_SCALES.length];
+    timeScales[(timeScales.indexOf(timeScale) + 1) % timeScales.length];
   const [groundCartConnected, toggleGroundCart] = useGroundCart();
 
   return (
@@ -87,7 +87,7 @@ export function SystemPanel() {
             title={
               sourcesState.eng1Running
                 ? "Motor 1 encendido (Click para apagar: start lever a CUTOFF)"
-                : stoppedTitle("Motor 1 apagado", engineStartBlocked(fuel, "eng1"))
+                : stoppedTitle("Motor 1 apagado", fuel.engineStartBlocked("eng1"))
             }
             className={`flex h-7 items-center gap-1.5 px-2.5 cursor-pointer select-none transition-all hover:bg-sim-bg active:scale-95 max-[560px]:px-1.5 max-[560px]:gap-1 ${
               sourcesState.eng1Running
@@ -112,7 +112,7 @@ export function SystemPanel() {
             title={
               sourcesState.eng2Running
                 ? "Motor 2 encendido (Click para apagar: start lever a CUTOFF)"
-                : stoppedTitle("Motor 2 apagado", engineStartBlocked(fuel, "eng2"))
+                : stoppedTitle("Motor 2 apagado", fuel.engineStartBlocked("eng2"))
             }
             className={`flex h-7 items-center gap-1.5 px-2.5 cursor-pointer select-none transition-all hover:bg-sim-bg active:scale-95 max-[560px]:px-1.5 max-[560px]:gap-1 ${
               sourcesState.eng2Running
@@ -137,7 +137,7 @@ export function SystemPanel() {
             title={
               sourcesState.apuRunning
                 ? "APU encendida (Click para apagar)"
-                : stoppedTitle("APU apagada", fuelLights.apu.fuelCut)
+                : stoppedTitle("APU apagada", fuel.apuFuelCut)
             }
             className={`flex h-7 items-center gap-1.5 px-2.5 cursor-pointer select-none transition-all hover:bg-sim-bg active:scale-95 max-[560px]:px-1.5 max-[560px]:gap-1 ${
               sourcesState.apuRunning

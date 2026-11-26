@@ -33,7 +33,9 @@ import type {
 import { INITIAL_PACK_TRIP_SENSORS, isPackTripped } from "../ecs/pack-trip";
 import { INITIAL_DUCT_OVERHEAT } from "../ecs/zone-temp";
 import { useFire } from "../fire/fire-context";
+import { useActiveFuel } from "../fuel/active-fuel";
 import { useFuel } from "../fuel/fuel-context";
+import { useFuelTp5 } from "../fuel-tp5/fuel-tp5-context";
 
 export {
   INTERACTIVE_MANUAL_VALVES,
@@ -161,9 +163,10 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
   const [switches, setSwitches] = useState<PneumaticSwitchesState>(INITIAL_SWITCHES);
   const [airSources, setSourcesState] = useState<PneumaticSourcesState>(INITIAL_SOURCES);
   // Engines and APU run while they get fuel: the fuel system owns that state
-  const { state: fuel, indications: fuelIndications, dispatch: dispatchFuel } = useFuel();
-  const ngsOperating = fuelIndications.ngs.operating;
-  const { eng1: eng1Running, eng2: eng2Running, apu: apuRunning } = fuel.running;
+  const { running: fuelRunning, dispatch: dispatchFuel, ngsOperating } = useActiveFuel();
+  const { dispatch: dispatchOriginalFuel } = useFuel();
+  const { dispatch: dispatchTp5Fuel } = useFuelTp5();
+  const { eng1: eng1Running, eng2: eng2Running, apu: apuRunning } = fuelRunning;
   const sourcesState = useMemo(
     () => ({ ...airSources, eng1Running, eng2Running, apuRunning }),
     [airSources, eng1Running, eng2Running, apuRunning],
@@ -412,8 +415,10 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
   const isLeftPackTripOff = isPackTripped(packTripSensors, "L");
   // La sobretemperatura del pack izquierdo apaga el NGS (FCOM 12.20.1)
   useEffect(() => {
-    dispatchFuel({ type: "setNgsInputs", inputs: { leftPackOverheat: isLeftPackTripOff } });
-  }, [isLeftPackTripOff, dispatchFuel]);
+    const inputs = { leftPackOverheat: isLeftPackTripOff };
+    dispatchOriginalFuel({ type: "setNgsInputs", inputs });
+    dispatchTp5Fuel({ type: "setNgsInputs", inputs });
+  }, [isLeftPackTripOff, dispatchOriginalFuel, dispatchTp5Fuel]);
   const isRightPackTripOff = isPackTripped(packTripSensors, "R");
 
   // Fire switches (FCOM 8.20.2-4): a pulled switch closes the bleed valve. It

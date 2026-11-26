@@ -2612,6 +2612,63 @@
   transform: rotate(90deg);
 }
 
+/* Fuel control panel of the TP5 redesign (same 330x512 slot): outer tank transfer and four pumps */
+.fuel-word.tp5-xfer-title {
+  left: 150px;
+  top: 74px;
+}
+.tp5-xfer {
+  position: absolute;
+  top: 92px;
+  width: 118px;
+  display: grid;
+  grid-template-columns: 56px 56px;
+  grid-template-rows: 28px 58px;
+  gap: 6px;
+  align-items: start;
+}
+.tp5-xfer.side1 {
+  left: 22px;
+}
+.tp5-xfer.side2 {
+  right: 22px;
+}
+.tp5-xfer .fuel-light {
+  font-size: 7.5px;
+}
+.tp5-xfer-switch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.tp5-xfer-word {
+  padding: 1px 3px;
+  background: #2b2e30;
+  color: #f4f4f2;
+  font-size: 8px;
+}
+.tp5-pump-p1b,
+.tp5-pump-p1a,
+.tp5-pump-p2a,
+.tp5-pump-p2b {
+  top: 230px;
+  width: 56px;
+  gap: 11px;
+}
+.tp5-pump-p1b {
+  left: 50px;
+}
+.tp5-pump-p1a {
+  left: 112px;
+}
+.tp5-pump-p2a {
+  left: 188px;
+}
+.tp5-pump-p2b {
+  left: 250px;
+}
+
 /* Upper display unit screen (fuel quantity only), laid out at 373x369 */
 .upper-du {
   position: relative;
@@ -2676,6 +2733,18 @@
   color: #f4f4f2;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Four-tank upper display of the TP5 redesign */
+.du-fuel.tp5 {
+  width: 176px;
+}
+.du-fuel.tp5 .du-fuel-tanks {
+  grid-template-columns: repeat(4, 1fr);
+}
+.du-fuel-name {
+  color: #6fd3f5;
+  font-size: 6px;
 }
 
 /* Test gages and fueling panel P15 (right wing leading edge), laid out at 400x210 */
@@ -2865,4 +2934,16 @@
 .ngs-text small {
   font-size: 8px;
   opacity: 0.85;
+}
+
+/* Fueling panel of the TP5 redesign: four tanks, no test switch, laid out at 380x210 */
+.fueling-panel.tp5 {
+  width: 380px;
+}
+.fueling-panel.tp5 .fueling-title,
+.fueling-panel.tp5 .fueling-tanks {
+  left: 18px;
+}
+.fueling-panel.tp5 .fueling-tanks {
+  grid-template-columns: repeat(4, 1fr);
 }
