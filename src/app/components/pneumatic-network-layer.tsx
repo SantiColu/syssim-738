@@ -20,7 +20,8 @@ import {
 import { LINE, VALVE_SCALE } from "./plan-view-style";
 import { FlowDashes } from "./plan-view-glyphs";
 import { computeLinkFlows } from "../simulation/pneumatic/link-flow";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { FrontOverlay, usePressureFront } from "./pressure-front";
 
 export { VALVE_SCALE };
 
@@ -637,6 +638,33 @@ export function PneumaticNetworkLayer({
     [network, runtimeState, solution],
   );
 
+  // Frente de presión: llenado y vaciado animados de los links que cambian
+  const colorOf = useCallback(
+    (linkId: string) => {
+      const medium = solution.links[linkId]?.medium;
+      return medium ? getPneumaticColor(medium, colorMode) : "#52525b";
+    },
+    [solution, colorMode],
+  );
+  const { transitions, onDone } = usePressureFront({ network, layout, solution, runtimeState, colorOf });
+  // Nodos a los que el frente todavía no llegó: todos sus links activos se están llenando
+  const pendingNodes = useMemo(() => {
+    const reached = new Set<string>();
+    const touched = new Set<string>();
+    for (const link of network.links) {
+      if (solution.links[link.id]?.state !== "active") continue;
+      const filling = transitions[link.id]?.kind === "fill";
+      for (const id of [link.from, link.to]) {
+        touched.add(id);
+        if (!filling) reached.add(id);
+      }
+    }
+    return new Set([...touched].filter((id) => !reached.has(id)));
+  }, [network, solution, transitions]);
+  /** Estado del nodo tal como se dibuja: sin presión hasta que llega el frente. */
+  const visualNode = (id: string) =>
+    pendingNodes.has(id) ? { ...solution.nodes[id], energized: false } : solution.nodes[id];
+
   return (
     <g
       className="fill-none [stroke-linecap:round] [stroke-linejoin:round]"
@@ -652,6 +680,9 @@ export function PneumaticNetworkLayer({
           const mediumColor = solved.medium
             ? getPneumaticColor(solved.medium, colorMode)
             : "#52525b";
+          const transition = transitions[link.id];
+          // Mientras se llena, el link se dibuja vacío debajo del frente
+          const shownState = transition?.kind === "fill" ? "inactive" : solved.state;
 
           return (
             <g
@@ -672,16 +703,25 @@ export function PneumaticNetworkLayer({
               />
               <path
                 className={
-                  solved.state === "inactive"
+                  shownState === "inactive"
                     ? "stroke-sim-line-inactive"
                     : undefined
                 }
-                stroke={solved.state !== "inactive" ? mediumColor : undefined}
+                stroke={shownState !== "inactive" ? mediumColor : undefined}
                 d={path}
                 strokeWidth={LINE.major.core}
-                strokeDasharray={solved.state === "isolated" ? "7 5" : undefined}
+                strokeDasharray={shownState === "isolated" ? "7 5" : undefined}
               />
-              {linkFlows[link.id] && (
+              {transition && (
+                <FrontOverlay
+                  linkId={link.id}
+                  transition={transition}
+                  color={transition.kind === "drain" ? (transition.color ?? mediumColor) : mediumColor}
+                  width={LINE.major.core}
+                  onDone={onDone}
+                />
+              )}
+              {linkFlows[link.id] && !transition && (
                 <FlowDashes d={path} width={LINE.major.core} reverse={linkFlows[link.id] === "reverse"} />
               )}
             </g>
@@ -693,7 +733,7 @@ export function PneumaticNetworkLayer({
         .filter((node) => node.kind === "junction" && !KNOWN_CONSUMERS[node.id])
         .map((node) => {
           const point = layout.nodePositions[node.id];
-          const solved = solution.nodes[node.id];
+          const solved = visualNode(node.id);
           const mediumColor = solved.energized
             ? getPneumaticColor(solved, colorMode)
             : undefined;
@@ -722,7 +762,7 @@ export function PneumaticNetworkLayer({
         )
         .map((node) => {
           const point = layout.nodePositions[node.id];
-          const solved = solution.nodes[node.id];
+          const solved = visualNode(node.id);
           const angle = getValveAngle(node.id, point, network, layout);
           const isOpen =
             runtimeState?.accessories[node.id]?.open ??
@@ -772,7 +812,7 @@ export function PneumaticNetworkLayer({
         .filter((node) => Boolean(KNOWN_CONSUMERS[node.id]) && !hiddenNodes?.has(node.id))
         .map((node) => {
           const point = layout.nodePositions[node.id];
-          const solved = solution.nodes[node.id];
+          const solved = visualNode(node.id);
 
           return (
             <ConsumerNode

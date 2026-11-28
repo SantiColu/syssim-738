@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLinkFlows } from "./link-flow";
+import { computeLinkFlows, computeLinkOrder } from "./link-flow";
 import { MAIN_PNEUMATIC_SYSTEM, PNEUMATIC_NODE } from "./main-network";
 import {
   computeRuntimeState,
@@ -86,5 +86,17 @@ describe("pneumatic link flow", () => {
     };
     const result = computeLinkFlows(tiny, runtime, solvePneumaticNetwork(tiny, runtime));
     expect(result).toEqual({ a: "forward", b: "reverse" });
+  });
+});
+
+describe("pneumatic link order", () => {
+  it("reaches the packs after the engine bleed ducts, measured along the route", () => {
+    const runtime = computeRuntimeState(INITIAL_SWITCHES, INITIAL_SOURCES, INITIAL_MANUAL_VALVES, INITIAL_BLEED_TRIP_SENSORS);
+    const order = computeLinkOrder(network, runtime, solvePneumaticNetwork(network, runtime), () => 1);
+    const packLink = linksAt(N.lPack)[0];
+    const bleedLink = linksAt(N.eng1BleedValve)[0];
+    expect(order[packLink.id].arrival).toBeGreaterThan(order[bleedLink.id].arrival);
+    // Todos los links activos tienen orden; los inactivos no
+    expect(Object.keys(order).length).toBeGreaterThan(Object.keys(flows()).length);
   });
 });

@@ -9,11 +9,13 @@ import { useSyncExternalStore } from "react";
 export interface SimSettings {
   /** Trazos animados que recorren las líneas con caudal (combustible, agente). */
   flowAnimation: boolean;
+  /** El aire avanza por los ductos al presurizarlos y se retira al cerrarlos. */
+  fillAnimation: boolean;
   /** Las válvulas motorizadas tardan en recorrer su carrera (luces en tránsito). */
   valveTravel: boolean;
 }
 
-const DEFAULT_SETTINGS: SimSettings = { flowAnimation: true, valveTravel: true };
+const DEFAULT_SETTINGS: SimSettings = { flowAnimation: true, fillAnimation: true, valveTravel: true };
 const STORAGE_KEY = "syssim.settings";
 
 // El navegador puede bloquear localStorage (modo privado, datos bloqueados):

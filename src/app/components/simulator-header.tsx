@@ -43,6 +43,7 @@ function VariantSwitch() {
 }
 const SETTING_ROWS: { key: keyof SimSettings; label: string; hint: string }[] = [
   { key: "flowAnimation", label: "FLOW ANIMATION", hint: "Trazos animados sobre las líneas con caudal" },
+  { key: "fillAnimation", label: "FILL ANIMATION", hint: "El aire avanza por los ductos al abrir una válvula" },
   { key: "valveTravel", label: "VALVE TRAVEL", hint: "Las válvulas tardan en recorrer su carrera" },
 ];
 

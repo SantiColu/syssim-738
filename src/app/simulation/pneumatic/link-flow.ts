@@ -44,11 +44,19 @@ function isSink(node: PneumaticNode, link: PneumaticLink) {
   return node.kind === "sink" || (node.kind === "accessory" && link.id === node.accessory.coldInletLinkId);
 }
 
-export function computeLinkFlows(
+type OrientedLink = { link: PneumaticLink; upstream: string; downstream: string };
+
+/**
+ * BFS desde las fuentes: cada link activo queda orientado en el sentido en que
+ * lo recorre el aire por primera vez (aguas arriba → aguas abajo). `arrival`
+ * es la distancia recorrida por el aire hasta cada nodo, sumando `linkLength`.
+ */
+function orientActiveLinks(
   network: PneumaticNetwork,
   runtime: PneumaticRuntimeState,
   solution: PneumaticSolution,
-): Record<string, LinkFlow> {
+  linkLength: (linkId: string) => number = () => 1,
+) {
   const nodeById = new Map(network.nodes.map((node) => [node.id, node]));
   const activeLinks = network.links.filter((link) => solution.links[link.id]?.state === "active");
   const linksByNode = new Map<string, PneumaticLink[]>();
@@ -59,14 +67,12 @@ export function computeLinkFlows(
     }
   }
 
-  // 1. BFS desde las fuentes: cada link queda orientado en el sentido en que
-  //    lo recorre el aire por primera vez (aguas arriba → aguas abajo).
-  const oriented = new Map<string, { link: PneumaticLink; upstream: string; downstream: string }>();
-  const visited = new Set<string>();
+  const oriented = new Map<string, OrientedLink>();
+  const arrival = new Map<string, number>();
   const queue: string[] = [];
   for (const node of network.nodes) {
     if (node.kind === "source" && runtime.sources[node.id]?.enabled) {
-      visited.add(node.id);
+      arrival.set(node.id, 0);
       queue.push(node.id);
     }
   }
@@ -77,11 +83,43 @@ export function computeLinkFlows(
       if (oriented.has(link.id) || !canExitBy(current, link)) continue;
       const nextId = link.from === currentId ? link.to : link.from;
       oriented.set(link.id, { link, upstream: currentId, downstream: nextId });
-      if (visited.has(nextId)) continue;
-      visited.add(nextId);
+      if (arrival.has(nextId)) continue;
+      arrival.set(nextId, arrival.get(currentId)! + linkLength(link.id));
       if (passesThrough(nodeById.get(nextId)!, link, runtime)) queue.push(nextId);
     }
   }
+  return { nodeById, oriented, arrival };
+}
+
+/** Orden de llegada del aire a un link presurizado, para animar su llenado. */
+export interface LinkOrder {
+  /** El aire entra por `to` (recorre el link al revés de como está dibujado). */
+  reverse: boolean;
+  /** Distancia recorrida por el aire hasta la entrada del link. */
+  arrival: number;
+}
+
+export function computeLinkOrder(
+  network: PneumaticNetwork,
+  runtime: PneumaticRuntimeState,
+  solution: PneumaticSolution,
+  linkLength: (linkId: string) => number,
+): Record<string, LinkOrder> {
+  const { oriented, arrival } = orientActiveLinks(network, runtime, solution, linkLength);
+  return Object.fromEntries(
+    [...oriented.values()].map(({ link, upstream }) => [
+      link.id,
+      { reverse: upstream !== link.from, arrival: arrival.get(upstream)! },
+    ]),
+  );
+}
+
+export function computeLinkFlows(
+  network: PneumaticNetwork,
+  runtime: PneumaticRuntimeState,
+  solution: PneumaticSolution,
+): Record<string, LinkFlow> {
+  const { nodeById, oriented } = orientActiveLinks(network, runtime, solution);
 
   // 2. Hacia atrás desde los consumos: sólo hay caudal en los links que
   //    terminan, directa o indirectamente, en un sink.
