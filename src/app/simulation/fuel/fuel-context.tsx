@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useState } f
 import { useAircraftVariant } from "../aircraft/aircraft-variant";
 import { useFire } from "../fire/fire-context";
 import { useFlightPhase } from "../flight/flight-phase-store";
+import { useSimSettings } from "../sim-settings-store";
 import {
   CENTER_LOW_PRESSURE_CAUTION_MS,
   CENTER_PUMP_AUTO_SHUTOFF_MS,
@@ -46,11 +47,16 @@ function useValveTravel(
 ) {
   const moving = valveDisagrees(state, valve) && !state.valveStuck[valve];
   const target = !state.valveOpen[valve];
+  // Sin recorrido (ajuste VALVE TRAVEL apagado) la válvula llega al instante
+  const { valveTravel } = useSimSettings();
   useEffect(() => {
     if (!moving) return;
-    const timer = setTimeout(() => dispatch({ type: "completeValveTravel", valve }), MOTOR_VALVE_TRAVEL_MS);
+    const timer = setTimeout(
+      () => dispatch({ type: "completeValveTravel", valve }),
+      valveTravel ? MOTOR_VALVE_TRAVEL_MS : 0,
+    );
     return () => clearTimeout(timer);
-  }, [valve, moving, target, dispatch]);
+  }, [valve, moving, target, valveTravel, dispatch]);
 }
 
 function useCenterPumpTimers(

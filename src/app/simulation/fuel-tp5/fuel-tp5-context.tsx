@@ -6,6 +6,7 @@ import { useFire } from "../fire/fire-context";
 import { profileAltitudeFt } from "../flight/flight-phase";
 import { useFlightPhase } from "../flight/flight-phase-store";
 import { fireShutoffInputs } from "../fuel/fuel-system";
+import { useSimSettings } from "../sim-settings-store";
 import {
   fuelSystemTp5Reducer,
   fuelTp5Flowing,
@@ -41,14 +42,19 @@ export interface FuelTp5ContextValue {
 function useValveTravel(state: FuelSystemTp5State, dispatch: (action: FuelSystemTp5Action) => void) {
   const moving = TP5_MOTOR_VALVES.filter((valve) => valveDisagrees(state, valve) && !state.valveStuck[valve]);
   const key = moving.map((valve) => `${valve}:${!state.valveOpen[valve]}`).join("|");
+  // Sin recorrido (ajuste VALVE TRAVEL apagado) las válvulas llegan al instante
+  const { valveTravel } = useSimSettings();
   useEffect(() => {
     if (!key) return;
     const valves = key.split("|").map((entry) => entry.split(":")[0] as Tp5MotorValveId);
     const timers = valves.map((valve) =>
-      setTimeout(() => dispatch({ type: "completeValveTravel", valve }), MOTOR_VALVE_TRAVEL_MS),
+      setTimeout(
+        () => dispatch({ type: "completeValveTravel", valve }),
+        valveTravel ? MOTOR_VALVE_TRAVEL_MS : 0,
+      ),
     );
     return () => timers.forEach(clearTimeout);
-  }, [key, dispatch]);
+  }, [key, valveTravel, dispatch]);
 }
 
 const FuelTp5Context = createContext<FuelTp5ContextValue | null>(null);

@@ -59,6 +59,7 @@ import {
 } from "./plan-view-glyphs";
 import { PlanViewPopover, type PlanView } from "./plan-view-popover";
 import { LINE, type LineTier } from "./plan-view-style";
+import { useSimSettings } from "../simulation/sim-settings-store";
 import {
   frontSparC,
   frontSparY,
@@ -501,6 +502,7 @@ export function FuelLine({
 }) {
   const d = toPath(points);
   const { core: width, casing: casingWidth } = LINE[tier];
+  const { flowAnimation } = useSimSettings();
   const live = state !== "none";
   const casingTarget = useContext(FuelCasingTarget);
   const casing = (
@@ -521,7 +523,7 @@ export function FuelLine({
         strokeDasharray={state === "suction" ? "0.9 0.6" : dash}
         opacity={live ? 1 : 0.55}
       />
-      {flowing && (
+      {flowing && flowAnimation && (
         <path d={d} stroke="#ffffff" strokeWidth={width * 0.5} strokeDasharray="0.5 1.3" opacity="0.85">
           <animate attributeName="stroke-dashoffset" from="1.8" to="0" dur="0.5s" repeatCount="indefinite" />
         </path>

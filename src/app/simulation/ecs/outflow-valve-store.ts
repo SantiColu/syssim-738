@@ -7,6 +7,7 @@ import {
   type OutflowSwitch,
   type PressurizationMode,
 } from "./outflow-valve";
+import { getSimSettings, subscribeSimSettings } from "../sim-settings-store";
 
 interface OutflowValveState {
   mode: PressurizationMode;
@@ -35,11 +36,25 @@ const motorRunning = () => {
   const target = outflowValveTarget(state);
   return target !== null && target !== state.position;
 };
+/**
+ * Con VALVE TRAVEL apagado la válvula salta a su objetivo en AUTO/ALTN. En MAN
+ * mantiene su velocidad: el piloto la posiciona sosteniendo el switch, y un
+ * salto instantáneo la dejaría sólo abierta o cerrada.
+ */
+const travelsInstantly = () => !getSimSettings().valveTravel && state.mode !== "MAN";
+
 function runMotor() {
   if (frame !== null || typeof window === "undefined" || !motorRunning()) return;
+  if (travelsInstantly()) {
+    state = { ...state, position: outflowValveTarget(state) ?? state.position };
+    listeners.forEach((listener) => listener());
+    return;
+  }
   let lastTime = performance.now();
   const tick = (now: number) => {
-    const position = stepOutflowValve(state.position, state, (now - lastTime) / 1000);
+    const position = travelsInstantly()
+      ? (outflowValveTarget(state) ?? state.position)
+      : stepOutflowValve(state.position, state, (now - lastTime) / 1000);
     lastTime = now;
     if (position !== state.position) {
       state = { ...state, position };
@@ -49,6 +64,9 @@ function runMotor() {
   };
   frame = requestAnimationFrame(tick);
 }
+
+// Si se apaga VALVE TRAVEL a mitad de un recorrido, la válvula termina al instante
+if (typeof window !== "undefined") subscribeSimSettings(runMotor);
 
 export function useOutflowValve() {
   const current = useSyncExternalStore(

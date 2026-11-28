@@ -5,6 +5,7 @@ import {
   usePneumatic,
 } from "../../simulation/pneumatic/pneumatic-context";
 import { PNEUMATIC_NODE } from "../../simulation/pneumatic/main-network";
+import { useSimSettings } from "../../simulation/sim-settings-store";
 import {
   Screw,
 } from "./panel-parts";
@@ -33,6 +34,9 @@ export function WingAntiIcePanel() {
   const isEng1ValveOpen = Boolean(runtimeState?.accessories?.[PNEUMATIC_NODE.eng1CowlAntiIceValve]?.open);
   const isEng2ValveOpen = Boolean(runtimeState?.accessories?.[PNEUMATIC_NODE.eng2CowlAntiIceValve]?.open);
 
+  // Con VALVE TRAVEL apagado no hay tránsito: la luz pasa directo a dim
+  const { valveTravel } = useSimSettings();
+
   // Transit indicators (bright blue during valve transition ~1200ms)
   const [wingInTransit, setWingInTransit] = useState(false);
   const [eng1InTransit, setEng1InTransit] = useState(false);
@@ -54,7 +58,7 @@ export function WingAntiIcePanel() {
     const nextState = targetState !== undefined ? targetState : !isWingSwitchOn;
     if (nextState === isWingSwitchOn) return;
     setWingAntiIce(nextState);
-    setWingInTransit(true);
+    setWingInTransit(valveTravel);
     if (wingTimerRef.current) clearTimeout(wingTimerRef.current);
     wingTimerRef.current = setTimeout(() => {
       setWingInTransit(false);
@@ -65,7 +69,7 @@ export function WingAntiIcePanel() {
     const nextState = targetState !== undefined ? targetState : !isEng1SwitchOn;
     if (nextState === isEng1SwitchOn) return;
     setEng1AntiIce(nextState);
-    setEng1InTransit(true);
+    setEng1InTransit(valveTravel);
     if (eng1TimerRef.current) clearTimeout(eng1TimerRef.current);
     eng1TimerRef.current = setTimeout(() => {
       setEng1InTransit(false);
@@ -76,7 +80,7 @@ export function WingAntiIcePanel() {
     const nextState = targetState !== undefined ? targetState : !isEng2SwitchOn;
     if (nextState === isEng2SwitchOn) return;
     setEng2AntiIce(nextState);
-    setEng2InTransit(true);
+    setEng2InTransit(valveTravel);
     if (eng2TimerRef.current) clearTimeout(eng2TimerRef.current);
     eng2TimerRef.current = setTimeout(() => {
       setEng2InTransit(false);

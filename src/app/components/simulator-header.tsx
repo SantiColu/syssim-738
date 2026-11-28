@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { AIRCRAFT_VARIANTS, useAircraftVariant } from "../simulation/aircraft/aircraft-variant";
+import { setSimSetting, useSimSettings, type SimSettings } from "../simulation/sim-settings-store";
 import { SYSTEM_TABS, useSystemTab } from "./system-tab-context";
 
 const Icon = ({ children }: { children: React.ReactNode }) => (
@@ -39,6 +41,93 @@ function VariantSwitch() {
     </div>
   );
 }
+const SETTING_ROWS: { key: keyof SimSettings; label: string; hint: string }[] = [
+  { key: "flowAnimation", label: "FLOW ANIMATION", hint: "Trazos animados sobre las líneas con caudal" },
+  { key: "valveTravel", label: "VALVE TRAVEL", hint: "Las válvulas tardan en recorrer su carrera" },
+];
+
+/** Engranaje en la esquina superior derecha: ajustes globales del simulador. */
+function SettingsMenu() {
+  const settings = useSimSettings();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Se cierra con un clic afuera o con Escape
+  useEffect(() => {
+    if (!open) return;
+    const handlePointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointer);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointer);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative ml-auto flex">
+      <button
+        type="button"
+        aria-label="Ajustes"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((current) => !current)}
+        className={`flex w-9 cursor-pointer items-center justify-center border-0 border-l border-sim-border-subtle bg-transparent hover:bg-white/5 hover:text-sim-text-strong ${
+          open ? "bg-white/5 text-sim-text-strong" : "text-sim-text-muted"
+        }`}
+      >
+        <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label="Ajustes del simulador"
+          className="absolute top-full right-0 z-50 mt-px w-56 border border-sim-border bg-sim-surface py-1.5 shadow-xl"
+        >
+          <div className="px-3 pb-1.5 text-[7px] tracking-[0.16em] text-sim-text-label">SETTINGS</div>
+          {SETTING_ROWS.map(({ key, label, hint }) => (
+            <button
+              key={key}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={settings[key]}
+              onClick={() => setSimSetting(key, !settings[key])}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-3 py-1.5 text-left hover:bg-white/5"
+            >
+              <span>
+                <span className="block text-[8.5px] tracking-[0.1em] text-sim-text-strong">{label}</span>
+                <span className="block text-[7px] text-sim-text-muted">{hint}</span>
+              </span>
+              {/* Interruptor tipo pill */}
+              <span
+                aria-hidden="true"
+                className={`relative h-3 w-5.5 shrink-0 rounded-full border transition-colors ${
+                  settings[key] ? "border-sim-accent bg-sim-accent/30" : "border-sim-border bg-transparent"
+                }`}
+              >
+                <span
+                  className={`absolute top-1/2 size-2 -translate-y-1/2 rounded-full transition-all ${
+                    settings[key] ? "left-2.75 bg-sim-accent" : "left-0.5 bg-sim-text-muted"
+                  }`}
+                />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SimulatorHeader() {
   const { isActive, toggleTab } = useSystemTab();
   return (
@@ -75,6 +164,7 @@ export function SimulatorHeader() {
             </button>
           ))}
         </nav>
+        <SettingsMenu />
       </div>
       <div className="hidden min-[900px]:flex h-10.25 items-center [&>button]:h-8.5 [&>button]:border-0 [&>button]:border-r [&>button]:border-sim-border-subtle [&>button]:bg-transparent [&>button]:px-3.25 [&>button]:text-[9px] [&>button]:tracking-[0.1em] [&>button]:text-sim-text-muted">
         <button className="ml-2.5">
