@@ -9,6 +9,7 @@
 import { type ReactNode, useId, useSyncExternalStore } from "react";
 import { PNEUMATIC_NODE } from "../simulation/pneumatic/main-network";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
+import { LINE } from "./plan-view-style";
 import { recircFansRunning } from "../simulation/ecs/recirc-fans";
 import { useOutflowValve } from "../simulation/ecs/outflow-valve-store";
 import { useRamDoor } from "../simulation/ecs/ram-door-store";
@@ -246,13 +247,13 @@ function Duct({
   const d = points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
   return (
     <g className="fill-none [stroke-linecap:round] [stroke-linejoin:round]">
-      {part !== "core" && <path className="stroke-sim-bg" d={d} strokeWidth="2.25" />}
+      {part !== "core" && <path className="stroke-sim-bg" d={d} strokeWidth={LINE.major.casing} />}
       {part !== "casing" && (
         <path
           d={d}
           className={inactive ? "stroke-sim-line-inactive" : undefined}
           stroke={inactive ? undefined : getTemperatureColor(temp)}
-          strokeWidth="0.85"
+          strokeWidth={LINE.major.core}
           strokeDasharray={dashed ? "1.4 1" : undefined}
         />
       )}

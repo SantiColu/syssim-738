@@ -60,6 +60,7 @@ import {
 } from "./plan-view-glyphs";
 import { ApuGroundControlPanel, APU_GROUND_CONTROL_PANEL_SIZE } from "./aircraft-panels";
 import { PlanViewPopover, type PlanView } from "./plan-view-popover";
+import { LINE } from "./plan-view-style";
 import {
   APU_FUEL_LINE,
   APU_FUEL_SHUTOFF_VALVE_AT,
@@ -160,7 +161,7 @@ function LoopLine({
       <path
         d={d}
         stroke={color}
-        strokeWidth="0.3"
+        strokeWidth={LINE.fine.core}
         strokeDasharray={state === "failed" ? "0.7 0.5" : undefined}
       />
     </g>
@@ -265,7 +266,7 @@ function ServiceLine({ points }: { points: P[] }) {
     <path
       d={toPath(points)}
       className="fill-none stroke-zinc-500 pointer-events-none"
-      strokeWidth="0.35"
+      strokeWidth={LINE.fine.core}
       strokeLinecap="round"
     />
   );
@@ -397,9 +398,9 @@ function AgentTube({
   return (
     <g className="fill-none [stroke-linecap:round] [stroke-linejoin:round]">
       <title>{`${title} · ${flowing ? "AGENTE FLUYENDO" : delivered ? "descargada" : "vacía"}`}</title>
-      <path d={d} className="stroke-sim-bg" strokeWidth="1.25" />
+      <path d={d} className="stroke-sim-bg" strokeWidth={LINE.minor.casing} />
       {/* Tinted with the agent colour; faint while the tube is empty */}
-      <path d={d} stroke={AGENT} strokeWidth="0.55" opacity={flowing ? 1 : delivered ? 0.85 : 0.6} />
+      <path d={d} stroke={AGENT} strokeWidth={LINE.minor.core} opacity={flowing ? 1 : delivered ? 0.85 : 0.6} />
       {flowing && (
         <path d={d} stroke="#ffffff" strokeWidth="0.3" strokeDasharray="0.5 1.3" opacity="0.85">
           <animate attributeName="stroke-dashoffset" from="1.8" to="0" dur="0.45s" repeatCount="indefinite" />
@@ -1163,7 +1164,7 @@ Alimentación: DC bus ${DC_BUS[loop]} · ${powered ? "ALIMENTADO" : "SIN ALIMENT
       <path
         d={d}
         className={powered ? "stroke-zinc-400" : "stroke-zinc-600"}
-        strokeWidth="0.26"
+        strokeWidth={LINE.fine.core}
         strokeDasharray={powered ? undefined : "0.6 0.5"}
       />
       <circle cx={x} cy={leadY} r="0.45" className={powered ? "fill-zinc-300" : "fill-zinc-600"} />

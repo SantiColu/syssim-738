@@ -17,6 +17,7 @@ import {
   usePneumatic,
   INTERACTIVE_MANUAL_VALVES,
 } from "../simulation/pneumatic/pneumatic-context";
+import { LINE } from "./plan-view-style";
 
 type PneumaticNetworkLayerProps = {
   network: PneumaticNetwork;
@@ -657,7 +658,7 @@ export function PneumaticNetworkLayer({
               <path
                 className="stroke-sim-bg"
                 d={path}
-                strokeWidth="2.25"
+                strokeWidth={LINE.major.casing}
                 aria-hidden="true"
               />
               <path
@@ -668,7 +669,7 @@ export function PneumaticNetworkLayer({
                 }
                 stroke={solved.state !== "inactive" ? mediumColor : undefined}
                 d={path}
-                strokeWidth="0.85"
+                strokeWidth={LINE.major.core}
                 strokeDasharray={solved.state === "isolated" ? "7 5" : undefined}
               />
             </g>

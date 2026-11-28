@@ -489,7 +489,7 @@ function Manifold() {
             points={flow < 0 ? [b.at, a.at] : [a.at, b.at]}
             state={kind}
             flowing={Math.abs(flow) > 1e-9}
-            width={0.7}
+            tier="major"
             title={`Colector de bombas ${side === "left" ? "izquierdo (motor 1)" : "derecho (motor 2)"}, 3 in · ${FEED_TEXT[kind]}`}
           />
         );
@@ -523,7 +523,7 @@ function Manifold() {
               state={bypassFlow ? "suction" : "none"}
               flowing={bypassFlow}
               dash="0.9 0.6"
-              width={0.45}
+              tier="minor"
               title={`Retención de succión · tanque interior ${n}: el motor aspira de la celda colectora si fallan las dos bombas (TP5 2.5, componente 2)`}
             />
             <path d={`M ${mx} ${my - 0.9} V ${my + 0.9}`} stroke={bypassFlow ? FUEL : IDLE} strokeWidth="0.3" className="pointer-events-none" transform={`rotate(90 ${mx} ${my})`} />
@@ -586,14 +586,14 @@ function Ejectors() {
               points={mirrorAll(side, EJECTOR_MOTIVE)}
               state={active ? "pressure" : "none"}
               flowing={active}
-              width={0.35}
+              tier="fine"
               title={`Caudal motriz del eyector ${n}: derivación del colector de bombas a la tobera`}
             />
             <FuelLine
               points={mirrorAll(side, EJECTOR_SUCTION)}
               state={active ? "suction" : "none"}
               flowing={active}
-              width={0.3}
+              tier="fine"
               title={`Succión del eyector ${n}: toma de agua en el punto bajo de la celda colectora`}
             />
             <TankPort at={onSide(side, EJECTOR_SUCTION_PORT)} color={active ? FUEL : IDLE} />
@@ -601,7 +601,7 @@ function Ejectors() {
               points={mirrorAll(side, EJECTOR_OUTLET)}
               state={active ? "suction" : "none"}
               flowing={active}
-              width={0.3}
+              tier="fine"
               title={`Descarga del eyector ${n}: agua y combustible a la entrada de las bombas`}
             />
             <TankPort at={onSide(side, EJECTOR_OUTLET_PORT)} color={active ? FUEL : IDLE} />
@@ -667,29 +667,29 @@ function EngineSupply({ engine }: { engine: EngineId }) {
         points={mirrorAll(side, FEED_TO_TEE)}
         state={defuelSide ? "pressure" : lineKind}
         flowing={running || defuelSide}
-        width={0.6}
+        tier="major"
         title={`Línea de alimentación del motor ${n}, 2 in: del colector por detrás del larguero delantero`}
       />
       <FuelLine
         points={mirrorAll(side, TEE_TO_SPAR)}
         state={lineKind}
         flowing={running}
-        width={0.6}
+        tier="major"
         title={`Línea de alimentación del motor ${n} hasta la válvula de corte`}
       />
       <FuelLine
         points={[...tp5EngineFuelLine(engine).slice(0, -1), s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] + 0.9])]}
         state={supply}
         flowing={running}
-        width={0.6}
+        tier="major"
         title={`Pilón del motor ${n}: tubo de acero inoxidable y manguera de PTFE hasta el filtro (TP5 2.5)`}
       />
-      <FuelLine points={[s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] - 0.9]), s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] + 1])]} state={supply} flowing={running} width={0.6} />
+      <FuelLine points={[s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] - 0.9]), s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] + 1])]} state={supply} flowing={running} tier="major" />
       <FuelLine
         points={[s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 1]), s([ENGINE_FUEL_LINE_X, 222])]}
         state={lights.engineValveOpen ? "pressure" : "none"}
         flowing={running}
-        width={0.5}
+        tier="minor"
         title={`Motor ${n}: HMU → inyectores`}
       />
       <SystemTerminal
@@ -753,14 +753,14 @@ function ApuSupply() {
         points={APU_TAP}
         state={running ? feed.kind : "none"}
         flowing={running}
-        width={0.4}
+        tier="minor"
         title="Línea del APU, 3/8 in, desde el colector izquierdo"
       />
       <FuelLine
         points={TP5_APU_FUEL_LINE}
         state={running && sovOpen ? feed.kind : "none"}
         flowing={running}
-        width={0.4}
+        tier="minor"
         title="Línea del APU con camisa drenada por el fuselaje hasta el cono de cola (TP5 2.5)"
       />
       <SystemTerminal
@@ -805,7 +805,7 @@ function Transfer() {
               color={XFER}
               state={flowing ? "active" : "none"}
               flowing={flowing}
-              width={0.5}
+              tier="minor"
               title={`Paso por gravedad del exterior al interior por la válvula ${label}`}
             />
             <Tp5MotorValve
@@ -898,7 +898,7 @@ function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
             color={REFUEL}
             state={anyFlow || truck ? "active" : "none"}
             flowing={flow !== 0}
-            width={0.45}
+            tier="minor"
             title="Troncal de carga, 2,5 in, pegada al larguero delantero (TP5 2.5)"
           />
         );
@@ -908,14 +908,14 @@ function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
         color={REFUEL}
         state={truck ? "active" : "none"}
         flowing={receptacleFlow}
-        width={0.45}
+        tier="minor"
       />
       {(Object.keys(fueling.valveOpen) as Tp5TankId[]).map((tank) => {
         const open = fueling.valveOpen[tank];
         const [x, y] = fuelingValveAt(tank);
         return (
           <g key={tank}>
-            <FuelLine points={fuelingBranch(tank)} color={REFUEL} state={open ? "active" : "none"} flowing={open} width={0.4} />
+            <FuelLine points={fuelingBranch(tank)} color={REFUEL} state={open ? "active" : "none"} flowing={open} tier="minor" />
             <g transform={`translate(${x} ${y}) rotate(90)`}>
               <title>{`Válvula de carga · ${TP5_TANK_INFO[tank].name} (asiento piloteado, 2,5 in, solenoide; TP5 2.5, componente 12)
 Estado: ${open ? "ABIERTA · cargando" : "CERRADA"}${state.fuelingValveSwitches[tank] ? " · switch OPEN" : ""}
@@ -932,7 +932,7 @@ Un interruptor de nivel alto la cierra con el tanque lleno`}</title>
         color={REFUEL}
         state={defuelOpen ? "active" : "none"}
         flowing={defuelFlow}
-        width={0.4}
+        tier="minor"
         dash="1 0.5"
         title="Línea de descarga en tierra (alimentación derecha ↔ troncal de carga)"
       />
@@ -991,7 +991,7 @@ function Vents() {
         <g key={side}>
           {VENT_ROUTES.map((route, i) => (
             <g key={i}>
-              <FuelLine points={mirrorAll(side, route)} color={VENT} state="active" width={0.28} dash="0.5 0.45" />
+              <FuelLine points={mirrorAll(side, route)} color={VENT} state="active" tier="fine" dash="0.5 0.45" />
               <TankPort at={onSide(side, route[0])} color={VENT} />
               <TankPort at={onSide(side, route[route.length - 1])} color={VENT} />
             </g>
@@ -1087,8 +1087,8 @@ function NgsModule() {
   const [x, y] = NGS_MODULE;
   return (
     <g data-fuel-zone="ngs">
-      <FuelLine points={NEA_DROP} color={NEA} state={operating ? "active" : "none"} flowing={operating} width={0.32} dash="0.8 0.5" />
-      <FuelLine points={NEA_HEADER} color={NEA} state={operating ? "active" : "none"} flowing={operating} width={0.32} dash="0.8 0.5" />
+      <FuelLine points={NEA_DROP} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" />
+      <FuelLine points={NEA_HEADER} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" />
       {NEA_NOZZLES.map((at, i) => (
         <TankPort key={i} at={at} color={operating ? NEA : IDLE} />
       ))}
