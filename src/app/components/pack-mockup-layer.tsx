@@ -9,7 +9,8 @@
 import { type ReactNode, useId, useSyncExternalStore } from "react";
 import { PNEUMATIC_NODE } from "../simulation/pneumatic/main-network";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
-import { LINE } from "./plan-view-style";
+import { LINE, VALVE_SCALE } from "./plan-view-style";
+import { FlowDashes } from "./plan-view-glyphs";
 import { recircFansRunning } from "../simulation/ecs/recirc-fans";
 import { useOutflowValve } from "../simulation/ecs/outflow-valve-store";
 import { useRamDoor } from "../simulation/ecs/ram-door-store";
@@ -19,7 +20,6 @@ import { useFlightPhase } from "../simulation/flight/flight-phase-store";
 import type { TrimZone } from "../simulation/pneumatic/runtime-state";
 import { getTemperatureColor } from "../simulation/pneumatic/types";
 import { AC_DIST_BAY_Y, AFT_PRESSURE_BULKHEAD_Y, AFT_CARGO_Y } from "./lower-lobe-layer";
-import { VALVE_SCALE } from "./pneumatic-network-layer";
 import { ProbeGlyph } from "./overheat-sensors-layer";
 
 // Mockup-only ground conditioned air connection, shared by the pack layer
@@ -229,12 +229,62 @@ const PACK_OUT_DOWNSTREAM: P[] = [
 ];
 
 /** Duct drawn like the network links: dark casing + coloured core. */
+/**
+ * Sentido del caudal en un ducto: según el orden de `points`, al revés, sin
+ * caudal, o desde/hacia un punto intermedio (una T que alimenta o recibe por
+ * el medio del ducto).
+ */
+type DuctFlow = "forward" | "reverse" | "none" | { from: P } | { to: P };
+
+const toD = (points: P[]) => points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+
+/** Parte una polilínea en el punto `at`, que debe caer sobre uno de sus tramos. */
+function splitAt(points: P[], [px, py]: P): [P[], P[]] {
+  const EPS = 0.01;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [ax, ay] = points[i];
+    const [bx, by] = points[i + 1];
+    const cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    const within =
+      Math.min(ax, bx) - EPS <= px && px <= Math.max(ax, bx) + EPS &&
+      Math.min(ay, by) - EPS <= py && py <= Math.max(ay, by) + EPS;
+    if (Math.abs(cross) < EPS && within) {
+      return [[...points.slice(0, i + 1), [px, py]], [[px, py], ...points.slice(i + 1)]];
+    }
+  }
+  return [points, []];
+}
+
+/** Trazos de caudal de un ducto, siempre en el sentido del aire. */
+function DuctFlowDashes({ points, flow }: { points: P[]; flow: Exclude<DuctFlow, "none"> }) {
+  let runs: P[][];
+  if (flow === "forward") runs = [points];
+  else if (flow === "reverse") runs = [[...points].reverse()];
+  else if ("from" in flow) {
+    const [before, after] = splitAt(points, flow.from);
+    runs = [[...before].reverse(), after];
+  } else {
+    const [before, after] = splitAt(points, flow.to);
+    runs = [before, [...after].reverse()];
+  }
+  return (
+    <>
+      {runs
+        .filter((run) => run.length > 1)
+        .map((run, i) => (
+          <FlowDashes key={i} d={toD(run)} width={LINE.major.core} />
+        ))}
+    </>
+  );
+}
+
 function Duct({
   points,
   temp,
   inactive = false,
   part = "both",
   dashed = false,
+  flow = "forward",
 }: {
   points: P[];
   temp: number;
@@ -243,8 +293,10 @@ function Duct({
   part?: "both" | "casing" | "core";
   /** Ceiling-level duct: dashed core, drawn under the floor ducts it crosses. */
   dashed?: boolean;
+  /** Sentido del caudal; sin efecto si el ducto está inactivo. */
+  flow?: DuctFlow;
 }) {
-  const d = points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
+  const d = toD(points);
   return (
     <g className="fill-none [stroke-linecap:round] [stroke-linejoin:round]">
       {part !== "core" && <path className="stroke-sim-bg" d={d} strokeWidth={LINE.major.casing} />}
@@ -257,6 +309,7 @@ function Duct({
           strokeDasharray={dashed ? "1.4 1" : undefined}
         />
       )}
+      {part !== "casing" && !inactive && flow !== "none" && <DuctFlowDashes points={points} flow={flow} />}
     </g>
   );
 }
@@ -769,6 +822,9 @@ function RightPack({ side }: { side: "L" | "R" }) {
   // other side (mix manifold, other pack's trim supply) with this pack off.
   const outletTemp = packOff ? T.mix : T.packOut;
   const trimTapOff = packOff && otherPack.packOff;
+  // Hay caudal de trim air con su PRSOV abierta (TRIM AIR switch)
+  const { switches } = usePneumatic();
+  const trimFlow: DuctFlow = !packOff && switches.trimAir ? "forward" : "none";
   const trimTapTemp = packOff ? otherPack.bleedTemp : bleedTemp;
 
   return (
@@ -791,13 +847,21 @@ function RightPack({ side }: { side: "L" | "R" }) {
       {(["casing", "core"] as const).map((part) => (
         <g key={part}>
           <Duct points={BLEED_IN} temp={bleedTemp} inactive={packOff} part={part} />
-          <Duct points={TRIM_TAP_UPSTREAM} temp={bleedTemp} inactive={packOff} part={part} />
-          <Duct points={TRIM_TAP_DOWNSTREAM} temp={trimTapTemp} inactive={trimTapOff} part={part} />
+          <Duct points={TRIM_TAP_UPSTREAM} temp={bleedTemp} inactive={packOff} part={part} flow={trimFlow} />
+          <Duct points={TRIM_TAP_DOWNSTREAM} temp={trimTapTemp} inactive={trimTapOff} part={part} flow={trimFlow} />
           <Duct points={TCV_BYPASS} temp={bleedTemp} inactive={packOff} part={part} />
-          <Duct points={STBY_TCV_LOOP} temp={bleedTemp} inactive={packOff} part={part} />
+          {/* La standby TCV queda cerrada mientras la principal funciona */}
+          <Duct points={STBY_TCV_LOOP} temp={bleedTemp} inactive={packOff} part={part} flow="none" />
           <Duct points={[[SHAFT_X, CONDENSER.y], [SHAFT_X, TCV_JOIN_Y]]} temp={T.packOut} inactive={packOff} part={part} />
           <Duct points={PACK_OUT_UPSTREAM} temp={T.packOut} inactive={packOff} part={part} />
-          <Duct points={PACK_OUT_DOWNSTREAM} temp={outletTemp} inactive={manifoldOff} part={part} />
+          {/* Con el pack apagado sólo retiene la presión del manifold, sin caudal */}
+          <Duct
+            points={PACK_OUT_DOWNSTREAM}
+            temp={outletTemp}
+            inactive={manifoldOff}
+            part={part}
+            flow={packOff ? "none" : "forward"}
+          />
         </g>
       ))}
       <Junction x={SUPPLY_X} y={TCV_TEE_Y} temp={bleedTemp} inactive={packOff} />
@@ -840,6 +904,7 @@ function RightPack({ side }: { side: "L" | "R" }) {
             temp={T.condenserHotOut}
             inactive={packOff}
             part={part}
+            flow={{ from: [WE_FEED_X, CONDENSER.y] }}
           />
         </g>
       ))}
@@ -1194,11 +1259,14 @@ function OverheadDucts({
   to,
   branchFrom = from,
   inactive,
+  fedAt,
 }: {
   from: number;
   to: number;
   branchFrom?: number;
   inactive: boolean;
+  /** Extremo por el que entra el aire (el ducto de techo del riser). */
+  fedAt: "from" | "to";
 }) {
   const ys = branchYs(branchFrom + 2, to - 2);
   return (
@@ -1219,11 +1287,19 @@ function OverheadDucts({
                   inactive={inactive}
                   part="core"
                   dashed
+                  flow={{ from: [endX, y] }}
                 />
               </g>
             );
           })}
-          <Duct points={[[x, from], [x, to]]} temp={T.mix} inactive={inactive} part="core" dashed />
+          <Duct
+            points={[[x, from], [x, to]]}
+            temp={T.mix}
+            inactive={inactive}
+            part="core"
+            dashed
+            flow={fedAt === "from" ? "forward" : "reverse"}
+          />
         </g>
       ))}
     </g>
@@ -1272,6 +1348,7 @@ function ForwardDistribution() {
         ]}
         temp={T.mix}
         inactive={manifoldOff}
+        flow="reverse"
       />
       {/* ...forward left riser, crossing the aft left feed... */}
       <Duct
@@ -1283,6 +1360,7 @@ function ForwardDistribution() {
         ]}
         temp={T.mix}
         inactive={manifoldOff}
+        flow="reverse"
       />
       {/* ...and right riser, on the X diagonal */}
       <Duct
@@ -1294,6 +1372,7 @@ function ForwardDistribution() {
         ]}
         temp={T.mix}
         inactive={manifoldOff}
+        flow="reverse"
       />
       {/* Recirculation: fan → HEPA filter → check valve → mix manifold, on each side */}
       {([
@@ -1305,8 +1384,18 @@ function ForwardDistribution() {
         return (
           <g key={side}>
             {/* Manifold side of the check valve holds manifold pressure with the fan off */}
-            <Duct points={[[at(2), RECIRC_Y], [at(RECIRC_DX.check), RECIRC_Y]]} temp={running ? T.cabin : T.mix} inactive={manifoldOff} />
-            <Duct points={[[at(RECIRC_DX.check), RECIRC_Y], [at(RECIRC_DX.fan), RECIRC_Y]]} temp={T.cabin} inactive={!running} />
+            <Duct
+              points={[[at(2), RECIRC_Y], [at(RECIRC_DX.check), RECIRC_Y]]}
+              temp={running ? T.cabin : T.mix}
+              inactive={manifoldOff}
+              flow={running ? "reverse" : "none"}
+            />
+            <Duct
+              points={[[at(RECIRC_DX.check), RECIRC_Y], [at(RECIRC_DX.fan), RECIRC_Y]]}
+              temp={T.cabin}
+              inactive={!running}
+              flow="reverse"
+            />
             <CheckValve
               x={at(RECIRC_DX.check)}
               y={RECIRC_Y}
@@ -1330,6 +1419,7 @@ function ForwardDistribution() {
             temp={fdTemp}
             inactive={manifoldOff}
             part={part}
+            flow={{ from: [FD_X, FD_HEADER_Y] }}
           />
           {SIDES.map(({ label, sx }) => (
             <g key={label}>
@@ -1348,6 +1438,7 @@ function ForwardDistribution() {
                 temp={fdTemp}
                 inactive={manifoldOff}
                 part={part}
+                flow={{ from: [sx(PILOT_X.capt), FD_OUTLET_TEE_Y] }}
               />
               <Duct
                 points={[[sx(FD_OUTLETS.defogX), FD_OUTLET_TEE_Y], [sx(FD_OUTLETS.defogX), DEFOG_FEED_END_Y]]}
@@ -1526,11 +1617,26 @@ function TrimAir() {
       [joins.aftCabLeft, [joins.aftCabLeft[0], TRIM.aftCabSplitY], [joins.aftCabRight[0], TRIM.aftCabSplitY], joins.aftCabRight],
     ],
   };
-  const segments: { points: P[]; off: boolean }[] = [
-    { points: supply, off: supplyOff },
-    ...header.map((points) => ({ points, off: headerOff })),
+  // Hay caudal sólo hasta las zonas con su válvula abierta
+  const anyZoneOpen = TRIM_ZONES.some(({ zone }) => trimValves[zone]);
+  const feeding: DuctFlow = prsovOpen && anyZoneOpen ? "forward" : "none";
+  const headerTee: DuctFlow = prsovOpen && anyZoneOpen ? { from: [cx, TRIM.headerY] } : "none";
+  const segments: { points: P[]; off: boolean; flow: DuctFlow }[] = [
+    { points: supply, off: supplyOff, flow: feeding },
+    { points: header[0], off: headerOff, flow: feeding },
+    { points: header[1], off: headerOff, flow: headerTee },
+    ...TRIM_ZONES.map(({ zone }, i) => ({
+      points: header[2 + i],
+      off: headerOff,
+      flow: (trimValves[zone] ? "forward" : "none") as DuctFlow,
+    })),
     ...TRIM_ZONES.flatMap(({ zone }) =>
-      zoneRoutes[zone].map((points) => ({ points, off: headerOff || !trimValves[zone] })),
+      zoneRoutes[zone].map((points, i) => ({
+        points,
+        off: headerOff || !trimValves[zone],
+        // El segundo tramo de AFT CAB se reparte desde el centro a ambos risers
+        flow: (zone === "aftCab" && i === 1 ? { from: [cx, TRIM.aftCabSplitY] } : "forward") as DuctFlow,
+      })),
     ),
   ];
 
@@ -1538,8 +1644,8 @@ function TrimAir() {
     <g>
       {(["casing", "core"] as const).map((part) => (
         <g key={part}>
-          {segments.map(({ points, off }, index) => (
-            <Duct key={index} points={points} temp={temp} inactive={off} part={part} />
+          {segments.map(({ points, off, flow }, index) => (
+            <Duct key={index} points={points} temp={temp} inactive={off} part={part} flow={flow} />
           ))}
         </g>
       ))}
@@ -1585,13 +1691,14 @@ export function OverheadDuctLayer() {
           dashed
         />
       ))}
-      <OverheadDucts from={OVERHEAD_FWD_Y} to={FWD_RISER.ceilingY} inactive={manifoldOff} />
+      <OverheadDucts from={OVERHEAD_FWD_Y} to={FWD_RISER.ceilingY} inactive={manifoldOff} fedAt="to" />
       <Duct
         points={[[RISER_X.left, AFT_RISER.ceilingY], [RISER_X.right, AFT_RISER.ceilingY]]}
         temp={T.mix}
         inactive={manifoldOff}
         part="core"
         dashed
+        flow={{ to: [CENTERLINE_X, AFT_RISER.ceilingY] }}
       />
       <Duct
         points={[[RISER_X.left, FWD_RISER.ceilingY], [OVERHEAD_X.right, FWD_RISER.ceilingY]]}
@@ -1605,6 +1712,7 @@ export function OverheadDuctLayer() {
         to={OVERHEAD_AFT_END_Y}
         branchFrom={AFT_CARGO_Y}
         inactive={manifoldOff}
+        fedAt="from"
       />
     </g>
   );

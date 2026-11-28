@@ -17,7 +17,12 @@ import {
   usePneumatic,
   INTERACTIVE_MANUAL_VALVES,
 } from "../simulation/pneumatic/pneumatic-context";
-import { LINE } from "./plan-view-style";
+import { LINE, VALVE_SCALE } from "./plan-view-style";
+import { FlowDashes } from "./plan-view-glyphs";
+import { computeLinkFlows } from "../simulation/pneumatic/link-flow";
+import { useMemo } from "react";
+
+export { VALVE_SCALE };
 
 type PneumaticNetworkLayerProps = {
   network: PneumaticNetwork;
@@ -37,7 +42,6 @@ function pointsToPath(points: Point[]) {
 }
 
 /** Size of every valve symbol (network and ECS mockup); precoolers and air starters keep theirs. */
-export const VALVE_SCALE = 0.525;
 /** Size of the pressure source markers (engine stages, fan air, APU, ground air). */
 const SOURCE_SCALE = 0.7;
 
@@ -627,6 +631,11 @@ export function PneumaticNetworkLayer({
   hiddenNodes,
 }: PneumaticNetworkLayerProps) {
   const { toggleManualValve } = usePneumatic();
+  // Sentido del caudal por link (sólo los que llegan a un consumo)
+  const linkFlows = useMemo(
+    () => (runtimeState ? computeLinkFlows(network, runtimeState, solution) : {}),
+    [network, runtimeState, solution],
+  );
 
   return (
     <g
@@ -672,6 +681,9 @@ export function PneumaticNetworkLayer({
                 strokeWidth={LINE.major.core}
                 strokeDasharray={solved.state === "isolated" ? "7 5" : undefined}
               />
+              {linkFlows[link.id] && (
+                <FlowDashes d={path} width={LINE.major.core} reverse={linkFlows[link.id] === "reverse"} />
+              )}
             </g>
           );
         })}

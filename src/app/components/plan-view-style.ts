@@ -16,3 +16,6 @@ export const LINE: Record<LineTier, { core: number; casing: number }> = {
   minor: { core: 0.45, casing: 1.15 },
   fine: { core: 0.3, casing: 0.9 },
 };
+
+/** Escala de los símbolos de válvula, común a todas las capas. */
+export const VALVE_SCALE = 0.525;

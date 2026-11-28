@@ -4,7 +4,8 @@
 // protection, fuel), in the same visual language as the pneumatic network.
 
 import type { ReactNode } from "react";
-import { VALVE_SCALE } from "./pneumatic-network-layer";
+import { VALVE_SCALE } from "./plan-view-style";
+import { useSimSettings } from "../simulation/sim-settings-store";
 
 export type P = [number, number];
 
@@ -148,5 +149,45 @@ export function StatusTag({
         {children}
       </text>
     </g>
+  );
+}
+
+/**
+ * Trazos blancos que recorren una línea con caudal, en el sentido de `d`
+ * (`reverse` los invierte). Lenguaje común de flujo para todos los sistemas;
+ * no se dibujan con el ajuste FLOW ANIMATION apagado.
+ */
+export function FlowDashes({
+  d,
+  width,
+  reverse = false,
+  duration = 0.5,
+}: {
+  d: string;
+  /** Grosor del núcleo de la línea; los trazos usan la mitad. */
+  width: number;
+  reverse?: boolean;
+  duration?: number;
+}) {
+  const { flowAnimation } = useSimSettings();
+  if (!flowAnimation) return null;
+  return (
+    <path
+      d={d}
+      className="pointer-events-none fill-none"
+      stroke="#ffffff"
+      strokeWidth={width * 0.5}
+      strokeLinecap="round"
+      strokeDasharray="0.5 1.3"
+      opacity="0.85"
+    >
+      <animate
+        attributeName="stroke-dashoffset"
+        from={reverse ? "0" : "1.8"}
+        to={reverse ? "1.8" : "0"}
+        dur={`${duration}s`}
+        repeatCount="indefinite"
+      />
+    </path>
   );
 }
