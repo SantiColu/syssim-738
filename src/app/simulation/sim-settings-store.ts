@@ -6,16 +6,18 @@
 
 import { useSyncExternalStore } from "react";
 
+export type FillSpeed = "off" | "slow" | "fast";
+
 export interface SimSettings {
   /** Trazos animados que recorren las líneas con caudal (combustible, agente). */
   flowAnimation: boolean;
-  /** El aire avanza por los ductos al presurizarlos y se retira al cerrarlos. */
-  fillAnimation: boolean;
+  /** Velocidad con que el aire avanza por los ductos al presurizarlos y se retira al cerrarlos. */
+  fillSpeed: FillSpeed;
   /** Las válvulas motorizadas tardan en recorrer su carrera (luces en tránsito). */
   valveTravel: boolean;
 }
 
-const DEFAULT_SETTINGS: SimSettings = { flowAnimation: true, fillAnimation: true, valveTravel: true };
+const DEFAULT_SETTINGS: SimSettings = { flowAnimation: true, fillSpeed: "slow", valveTravel: true };
 const STORAGE_KEY = "syssim.settings";
 
 // El navegador puede bloquear localStorage (modo privado, datos bloqueados):
@@ -23,7 +25,9 @@ const STORAGE_KEY = "syssim.settings";
 function loadSettings(): SimSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
   try {
-    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+    const { fillAnimation, ...stored } = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+    // Versión anterior: fillAnimation era un booleano
+    if (fillAnimation === false && stored.fillSpeed === undefined) stored.fillSpeed = "off";
     return { ...DEFAULT_SETTINGS, ...stored };
   } catch {
     return DEFAULT_SETTINGS;

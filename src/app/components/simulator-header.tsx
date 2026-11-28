@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AIRCRAFT_VARIANTS, useAircraftVariant } from "../simulation/aircraft/aircraft-variant";
-import { setSimSetting, useSimSettings, type SimSettings } from "../simulation/sim-settings-store";
+import { setSimSetting, useSimSettings, type FillSpeed } from "../simulation/sim-settings-store";
 import { SYSTEM_TABS, useSystemTab } from "./system-tab-context";
 
 const Icon = ({ children }: { children: React.ReactNode }) => (
@@ -41,11 +41,48 @@ function VariantSwitch() {
     </div>
   );
 }
-const SETTING_ROWS: { key: keyof SimSettings; label: string; hint: string }[] = [
+type ToggleSetting = "flowAnimation" | "valveTravel";
+
+const TOGGLE_ROWS: { key: ToggleSetting; label: string; hint: string }[] = [
   { key: "flowAnimation", label: "FLOW ANIMATION", hint: "Trazos animados sobre las líneas con caudal" },
-  { key: "fillAnimation", label: "FILL ANIMATION", hint: "El aire avanza por los ductos al abrir una válvula" },
   { key: "valveTravel", label: "VALVE TRAVEL", hint: "Las válvulas tardan en recorrer su carrera" },
 ];
+
+const FILL_SPEEDS: { value: FillSpeed; label: string }[] = [
+  { value: "off", label: "OFF" },
+  { value: "slow", label: "SLOW" },
+  { value: "fast", label: "FAST" },
+];
+
+/** Velocidad del frente de presión: selector segmentado de tres posiciones. */
+function FillSpeedRow({ value }: { value: FillSpeed }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-3 py-1.5">
+      <span>
+        <span className="block text-[8.5px] tracking-[0.1em] text-sim-text-strong">FILL ANIMATION</span>
+        <span className="block text-[7px] text-sim-text-muted">El aire avanza por los ductos al abrir una válvula</span>
+      </span>
+      <div className="flex shrink-0" role="radiogroup" aria-label="Velocidad del llenado de los ductos">
+        {FILL_SPEEDS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={value === option.value}
+            onClick={() => setSimSetting("fillSpeed", option.value)}
+            className={`-ml-px h-4.5 cursor-pointer border px-1.5 text-[6.5px] tracking-wider transition-colors first:ml-0 ${
+              value === option.value
+                ? "relative border-sim-accent bg-sim-accent/15 text-sim-text-strong"
+                : "border-sim-border bg-transparent text-sim-text-muted hover:bg-white/5 hover:text-sim-text-strong"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Engranaje en la esquina superior derecha: ajustes globales del simulador. */
 function SettingsMenu() {
@@ -92,36 +129,39 @@ function SettingsMenu() {
         <div
           role="menu"
           aria-label="Ajustes del simulador"
-          className="absolute top-full right-0 z-50 mt-px w-56 border border-sim-border bg-sim-surface py-1.5 shadow-xl"
+          className="absolute top-full right-0 z-50 mt-px w-64 border border-sim-border bg-sim-surface py-1.5 shadow-xl"
         >
           <div className="px-3 pb-1.5 text-[7px] tracking-[0.16em] text-sim-text-label">SETTINGS</div>
-          {SETTING_ROWS.map(({ key, label, hint }) => (
-            <button
-              key={key}
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={settings[key]}
-              onClick={() => setSimSetting(key, !settings[key])}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-3 py-1.5 text-left hover:bg-white/5"
-            >
-              <span>
-                <span className="block text-[8.5px] tracking-[0.1em] text-sim-text-strong">{label}</span>
-                <span className="block text-[7px] text-sim-text-muted">{hint}</span>
-              </span>
-              {/* Interruptor tipo pill */}
-              <span
-                aria-hidden="true"
-                className={`relative h-3 w-5.5 shrink-0 rounded-full border transition-colors ${
-                  settings[key] ? "border-sim-accent bg-sim-accent/30" : "border-sim-border bg-transparent"
-                }`}
+          {TOGGLE_ROWS.map(({ key, label, hint }, index) => (
+            <Fragment key={key}>
+              {/* El llenado va entre las dos animaciones y el recorrido de válvulas */}
+              {index === 1 && <FillSpeedRow value={settings.fillSpeed} />}
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={settings[key]}
+                onClick={() => setSimSetting(key, !settings[key])}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-3 py-1.5 text-left hover:bg-white/5"
               >
+                <span>
+                  <span className="block text-[8.5px] tracking-[0.1em] text-sim-text-strong">{label}</span>
+                  <span className="block text-[7px] text-sim-text-muted">{hint}</span>
+                </span>
+                {/* Interruptor tipo pill */}
                 <span
-                  className={`absolute top-1/2 size-2 -translate-y-1/2 rounded-full transition-all ${
-                    settings[key] ? "left-2.75 bg-sim-accent" : "left-0.5 bg-sim-text-muted"
+                  aria-hidden="true"
+                  className={`relative h-3 w-5.5 shrink-0 rounded-full border transition-colors ${
+                    settings[key] ? "border-sim-accent bg-sim-accent/30" : "border-sim-border bg-transparent"
                   }`}
-                />
-              </span>
-            </button>
+                >
+                  <span
+                    className={`absolute top-1/2 size-2 -translate-y-1/2 rounded-full transition-all ${
+                      settings[key] ? "left-2.75 bg-sim-accent" : "left-0.5 bg-sim-text-muted"
+                    }`}
+                  />
+                </span>
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

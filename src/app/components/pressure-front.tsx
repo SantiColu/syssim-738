@@ -16,11 +16,13 @@ import type {
   PneumaticRuntimeState,
   PneumaticSolution,
 } from "../simulation/pneumatic/types";
-import { useSimSettings } from "../simulation/sim-settings-store";
+import { useSimSettings, type FillSpeed } from "../simulation/sim-settings-store";
 
 /** Velocidad del frente al llenar y al vaciar, en unidades del plano por segundo. */
-const FILL_SPEED = 120;
-const DRAIN_SPEED = 180;
+const FRONT_SPEED: Record<Exclude<FillSpeed, "off">, { fill: number; drain: number }> = {
+  slow: { fill: 45, drain: 70 },
+  fast: { fill: 120, drain: 180 },
+};
 
 export interface FrontTransition {
   kind: "fill" | "drain";
@@ -58,7 +60,7 @@ export function usePressureFront({
   /** Color actual de un link (según el modo temperatura / presión). */
   colorOf: (linkId: string) => string;
 }) {
-  const { fillAnimation } = useSimSettings();
+  const { fillSpeed } = useSimSettings();
   const lengths = useMemo(
     () => Object.fromEntries(network.links.map((link) => [link.id, routeLength(layout.linkRoutes[link.id])])),
     [network, layout],
@@ -82,7 +84,7 @@ export function usePressureFront({
     const prev = previous.current;
     const colors = Object.fromEntries(Object.keys(order).map((id) => [id, colorOfRef.current(id)]));
     previous.current = { order, colors };
-    if (!prev || !fillAnimation) return;
+    if (!prev || fillSpeed === "off") return;
 
     const added = Object.keys(order).filter((id) => !prev.order[id]);
     const removed = Object.keys(prev.order).filter((id) => !order[id]);
@@ -97,7 +99,7 @@ export function usePressureFront({
     // Cada frente arranca donde ocurrió el cambio: el link más cercano a la fuente
     const schedule = (ids: string[], source: Record<string, LinkOrder>, kind: "fill" | "drain") => {
       if (ids.length === 0) return;
-      const speed = kind === "fill" ? FILL_SPEED : DRAIN_SPEED;
+      const speed = FRONT_SPEED[fillSpeed][kind];
       const base = Math.min(...ids.map((id) => source[id].arrival));
       for (const id of ids) {
         next[id] = {
@@ -115,7 +117,7 @@ export function usePressureFront({
     schedule(removed, prev.order, "drain");
     // Sincroniza las animaciones con el cambio de estado de la red
     setTransitions((current) => ({ ...current, ...next }));
-  }, [order, fillAnimation, layout, lengths]);
+  }, [order, fillSpeed, layout, lengths]);
 
   const onDone = useCallback((linkId: string, version: number) => {
     setTransitions((current) => {
@@ -126,7 +128,7 @@ export function usePressureFront({
     });
   }, []);
 
-  return { transitions: fillAnimation ? transitions : {}, onDone };
+  return { transitions: fillSpeed === "off" ? {} : transitions, onDone };
 }
 
 /** Lee el tramo visible [a, b] del overlay a partir de su estilo calculado. */
