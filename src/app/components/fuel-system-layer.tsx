@@ -60,6 +60,8 @@ import {
 } from "./plan-view-glyphs";
 import { PlanViewPopover, type PlanView } from "./plan-view-popover";
 import { LINE, type LineTier } from "./plan-view-style";
+import { useLineFront } from "./line-front";
+import { FrontOverlay } from "./pressure-front";
 import {
   frontSparC,
   frontSparY,
@@ -503,6 +505,10 @@ export function FuelLine({
   const d = toPath(points);
   const { core: width, casing: casingWidth } = LINE[tier];
   const live = state !== "none";
+  // Frente de presión: el combustible avanza al presurizarse la línea
+  const { transitions, onDone, id } = useLineFront({ group: "fuel", runs: [points], active: live, color });
+  const filling = transitions?.[0]?.kind === "fill";
+  const shownLive = live && !filling;
   const casingTarget = useContext(FuelCasingTarget);
   const casing = (
     <path
@@ -517,12 +523,22 @@ export function FuelLine({
       {casingTarget ? createPortal(casing, casingTarget) : casing}
       <path
         d={d}
-        stroke={live ? color : IDLE}
-        strokeWidth={live ? width : width * 0.7}
+        stroke={shownLive ? color : IDLE}
+        strokeWidth={shownLive ? width : width * 0.7}
         strokeDasharray={state === "suction" ? "0.9 0.6" : dash}
-        opacity={live ? 1 : 0.55}
+        opacity={shownLive ? 1 : 0.55}
       />
-      {flowing && <FlowDashes d={d} width={width} />}
+      {transitions?.map((transition, i) => (
+        <FrontOverlay
+          key={i}
+          linkId={`${id}-${i}`}
+          transition={transition}
+          color={transition.color ?? color}
+          width={width}
+          onDone={onDone}
+        />
+      ))}
+      {flowing && !transitions && <FlowDashes d={d} width={width} />}
     </g>
   );
 }

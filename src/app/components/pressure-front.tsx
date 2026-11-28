@@ -19,7 +19,7 @@ import type {
 import { useSimSettings, type FillSpeed } from "../simulation/sim-settings-store";
 
 /** Velocidad del frente al llenar y al vaciar, en unidades del plano por segundo. */
-const FRONT_SPEED: Record<Exclude<FillSpeed, "off">, { fill: number; drain: number }> = {
+export const FRONT_SPEED: Record<Exclude<FillSpeed, "off">, { fill: number; drain: number }> = {
   slow: { fill: 45, drain: 70 },
   fast: { fill: 120, drain: 180 },
 };

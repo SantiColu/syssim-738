@@ -62,6 +62,8 @@ import {
 import { ApuGroundControlPanel, APU_GROUND_CONTROL_PANEL_SIZE } from "./aircraft-panels";
 import { PlanViewPopover, type PlanView } from "./plan-view-popover";
 import { LINE } from "./plan-view-style";
+import { useLineFront } from "./line-front";
+import { FrontOverlay } from "./pressure-front";
 import {
   APU_FUEL_LINE,
   APU_FUEL_SHUTOFF_VALVE_AT,
@@ -396,13 +398,31 @@ function AgentTube({
   title: string;
 }) {
   const d = toPath(points);
+  // Frente del agente: avanza por la cañería al empezar la descarga
+  const { transitions, onDone, id } = useLineFront({ group: "fire", runs: [points], active: flowing, color: AGENT });
+  const filling = transitions?.[0]?.kind === "fill";
   return (
     <g className="fill-none [stroke-linecap:round] [stroke-linejoin:round]">
       <title>{`${title} · ${flowing ? "AGENTE FLUYENDO" : delivered ? "descargada" : "vacía"}`}</title>
       <path d={d} className="stroke-sim-bg" strokeWidth={LINE.minor.casing} />
       {/* Tinted with the agent colour; faint while the tube is empty */}
-      <path d={d} stroke={AGENT} strokeWidth={LINE.minor.core} opacity={flowing ? 1 : delivered ? 0.85 : 0.6} />
-      {flowing && <FlowDashes d={d} width={LINE.minor.core} duration={0.45} />}
+      <path
+        d={d}
+        stroke={AGENT}
+        strokeWidth={LINE.minor.core}
+        opacity={flowing && !filling ? 1 : delivered ? 0.85 : 0.6}
+      />
+      {transitions?.map((transition, i) => (
+        <FrontOverlay
+          key={i}
+          linkId={`${id}-${i}`}
+          transition={transition}
+          color={AGENT}
+          width={LINE.minor.core}
+          onDone={onDone}
+        />
+      ))}
+      {flowing && !transitions && <FlowDashes d={d} width={LINE.minor.core} duration={0.45} />}
     </g>
   );
 }

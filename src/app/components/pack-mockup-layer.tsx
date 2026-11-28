@@ -11,6 +11,8 @@ import { PNEUMATIC_NODE } from "../simulation/pneumatic/main-network";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
 import { LINE, VALVE_SCALE } from "./plan-view-style";
 import { FlowDashes } from "./plan-view-glyphs";
+import { useLineFront } from "./line-front";
+import { FrontOverlay } from "./pressure-front";
 import { recircFansRunning } from "../simulation/ecs/recirc-fans";
 import { useOutflowValve } from "../simulation/ecs/outflow-valve-store";
 import { useRamDoor } from "../simulation/ecs/ram-door-store";
@@ -256,17 +258,20 @@ function splitAt(points: P[], [px, py]: P): [P[], P[]] {
 }
 
 /** Trazos de caudal de un ducto, siempre en el sentido del aire. */
-function DuctFlowDashes({ points, flow }: { points: P[]; flow: Exclude<DuctFlow, "none"> }) {
-  let runs: P[][];
-  if (flow === "forward") runs = [points];
-  else if (flow === "reverse") runs = [[...points].reverse()];
-  else if ("from" in flow) {
+/** Tramos del ducto orientados en el sentido del aire (sin caudal: en el orden dibujado). */
+function ductRuns(points: P[], flow: DuctFlow): P[][] {
+  if (flow === "forward" || flow === "none") return [points];
+  if (flow === "reverse") return [[...points].reverse()];
+  if ("from" in flow) {
     const [before, after] = splitAt(points, flow.from);
-    runs = [[...before].reverse(), after];
-  } else {
-    const [before, after] = splitAt(points, flow.to);
-    runs = [before, [...after].reverse()];
+    return [[...before].reverse(), after].filter((run) => run.length > 1);
   }
+  const [before, after] = splitAt(points, flow.to);
+  return [before, [...after].reverse()].filter((run) => run.length > 1);
+}
+
+function DuctFlowDashes({ points, flow }: { points: P[]; flow: Exclude<DuctFlow, "none"> }) {
+  const runs = ductRuns(points, flow);
   return (
     <>
       {runs
@@ -297,19 +302,41 @@ function Duct({
   flow?: DuctFlow;
 }) {
   const d = toD(points);
+  // Frente de presión: el aire avanza al presurizarse y se retira al cortarse
+  const color = getTemperatureColor(temp);
+  const { transitions, onDone, id } = useLineFront({
+    group: "ecs",
+    runs: ductRuns(points, flow),
+    active: !inactive,
+    color,
+    enabled: part !== "casing",
+  });
+  const filling = transitions?.[0]?.kind === "fill";
+  const empty = inactive || filling;
   return (
     <g className="fill-none [stroke-linecap:round] [stroke-linejoin:round]">
       {part !== "core" && <path className="stroke-sim-bg" d={d} strokeWidth={LINE.major.casing} />}
       {part !== "casing" && (
         <path
           d={d}
-          className={inactive ? "stroke-sim-line-inactive" : undefined}
-          stroke={inactive ? undefined : getTemperatureColor(temp)}
+          className={empty ? "stroke-sim-line-inactive" : undefined}
+          stroke={empty ? undefined : color}
           strokeWidth={LINE.major.core}
           strokeDasharray={dashed ? "1.4 1" : undefined}
         />
       )}
-      {part !== "casing" && !inactive && flow !== "none" && <DuctFlowDashes points={points} flow={flow} />}
+      {part !== "casing" &&
+        transitions?.map((transition, i) => (
+          <FrontOverlay
+            key={i}
+            linkId={`${id}-${i}`}
+            transition={transition}
+            color={transition.color ?? color}
+            width={LINE.major.core}
+            onDone={onDone}
+          />
+        ))}
+      {part !== "casing" && !inactive && !transitions && flow !== "none" && <DuctFlowDashes points={points} flow={flow} />}
     </g>
   );
 }
