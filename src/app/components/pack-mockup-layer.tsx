@@ -816,11 +816,11 @@ function RightPack({ side }: { side: "L" | "R" }) {
   const [doorOpen] = useRamDoor(side);
   const { packValveOpen, packOff, bleedTemp } = usePackSupply(side);
   const otherPack = usePackSupply(side === "L" ? "R" : "L");
-  const { manifoldOff } = useMixManifoldSupply();
+  const { manifoldOff, mixTemp } = useMixManifoldSupply();
   const ramOff = packOff || !doorOpen;
   // Downstream of each check valve the duct still holds pressure from the
   // other side (mix manifold, other pack's trim supply) with this pack off.
-  const outletTemp = packOff ? T.mix : T.packOut;
+  const outletTemp = packOff ? mixTemp : T.packOut;
   const trimTapOff = packOff && otherPack.packOff;
   // Hay caudal de trim air con su PRSOV abierta (TRIM AIR switch)
   const { switches } = usePneumatic();
@@ -1260,11 +1260,13 @@ function OverheadDucts({
   branchFrom = from,
   inactive,
   fedAt,
+  temp,
 }: {
   from: number;
   to: number;
   branchFrom?: number;
   inactive: boolean;
+  temp: number;
   /** Extremo por el que entra el aire (el ducto de techo del riser). */
   fedAt: "from" | "to";
 }) {
@@ -1280,10 +1282,10 @@ function OverheadDucts({
             const endX = x + out * OVERHEAD_BRANCH.length;
             return (
               <g key={y}>
-                <Duct points={[[x, y], [endX, y]]} temp={T.mix} inactive={inactive} part="core" dashed />
+                <Duct points={[[x, y], [endX, y]]} temp={temp} inactive={inactive} part="core" dashed />
                 <Duct
                   points={[[endX, y - OVERHEAD_BRANCH.teeHalf], [endX, y + OVERHEAD_BRANCH.teeHalf]]}
-                  temp={T.mix}
+                  temp={temp}
                   inactive={inactive}
                   part="core"
                   dashed
@@ -1294,7 +1296,7 @@ function OverheadDucts({
           })}
           <Duct
             points={[[x, from], [x, to]]}
-            temp={T.mix}
+            temp={temp}
             inactive={inactive}
             part="core"
             dashed
@@ -1329,12 +1331,15 @@ function useMixManifoldSupply() {
   // The mix manifold is fed by any running pack, recirculation fan or the
   // ground conditioned air connection.
   const manifoldOff = left.packOff && right.packOff && !fans.left && !fans.right && !groundCart;
-  return { left, fans, manifoldOff };
+  // Sólo con los recirc fans (sin packs ni carro de tierra) el manifold
+  // distribuye aire de cabina recirculado
+  const mixTemp = left.packOff && right.packOff && !groundCart ? T.cabin : T.mix;
+  return { left, fans, manifoldOff, mixTemp };
 }
 
 function ForwardDistribution() {
-  const { left, fans, manifoldOff } = useMixManifoldSupply();
-  const fdTemp = left.packOff ? T.mix : T.packOut;
+  const { left, fans, manifoldOff, mixTemp } = useMixManifoldSupply();
+  const fdTemp = left.packOff ? mixTemp : T.packOut;
 
   return (
     <g>
@@ -1346,7 +1351,7 @@ function ForwardDistribution() {
           mixRayAtY(MIX_ABS, 180 - MIX_X_DEG, AFT_RISER_FEED_Y),
           onMix(MIX_ABS, 180 - MIX_X_DEG),
         ]}
-        temp={T.mix}
+        temp={mixTemp}
         inactive={manifoldOff}
         flow="reverse"
       />
@@ -1358,7 +1363,7 @@ function ForwardDistribution() {
           [FWD_RISER_FEED.cornerX, FWD_RISER_FEED.y],
           onMix(MIX_ABS, FWD_RISER_FEED.entryDeg),
         ]}
-        temp={T.mix}
+        temp={mixTemp}
         inactive={manifoldOff}
         flow="reverse"
       />
@@ -1370,7 +1375,7 @@ function ForwardDistribution() {
           mixRayAtY(MIX_ABS, MIX_X_DEG, AFT_RISER_FEED_Y),
           onMix(MIX_ABS, MIX_X_DEG),
         ]}
-        temp={T.mix}
+        temp={mixTemp}
         inactive={manifoldOff}
         flow="reverse"
       />
@@ -1386,7 +1391,7 @@ function ForwardDistribution() {
             {/* Manifold side of the check valve holds manifold pressure with the fan off */}
             <Duct
               points={[[at(2), RECIRC_Y], [at(RECIRC_DX.check), RECIRC_Y]]}
-              temp={running ? T.cabin : T.mix}
+              temp={running ? T.cabin : mixTemp}
               inactive={manifoldOff}
               flow={running ? "reverse" : "none"}
             />
@@ -1673,8 +1678,8 @@ function TrimAir() {
  * network and every other duct.
  */
 export function OverheadDuctLayer() {
-  const { left, manifoldOff } = useMixManifoldSupply();
-  const fdTemp = left.packOff ? T.mix : T.packOut;
+  const { left, manifoldOff, mixTemp } = useMixManifoldSupply();
+  const fdTemp = left.packOff ? mixTemp : T.packOut;
   return (
     <g>
       {/* Flight deck: each wall duct to its ceiling grille */}
@@ -1691,10 +1696,10 @@ export function OverheadDuctLayer() {
           dashed
         />
       ))}
-      <OverheadDucts from={OVERHEAD_FWD_Y} to={FWD_RISER.ceilingY} inactive={manifoldOff} fedAt="to" />
+      <OverheadDucts from={OVERHEAD_FWD_Y} to={FWD_RISER.ceilingY} inactive={manifoldOff} fedAt="to" temp={mixTemp} />
       <Duct
         points={[[RISER_X.left, AFT_RISER.ceilingY], [RISER_X.right, AFT_RISER.ceilingY]]}
-        temp={T.mix}
+        temp={mixTemp}
         inactive={manifoldOff}
         part="core"
         dashed
@@ -1702,7 +1707,7 @@ export function OverheadDuctLayer() {
       />
       <Duct
         points={[[RISER_X.left, FWD_RISER.ceilingY], [OVERHEAD_X.right, FWD_RISER.ceilingY]]}
-        temp={T.mix}
+        temp={mixTemp}
         inactive={manifoldOff}
         part="core"
         dashed
@@ -1713,6 +1718,7 @@ export function OverheadDuctLayer() {
         branchFrom={AFT_CARGO_Y}
         inactive={manifoldOff}
         fedAt="from"
+        temp={mixTemp}
       />
     </g>
   );
@@ -1720,14 +1726,14 @@ export function OverheadDuctLayer() {
 
 /** Where trim air joins the distribution ducts, drawn over them. */
 function TrimAirJoins() {
-  const { manifoldOff } = useMixManifoldSupply();
+  const { manifoldOff, mixTemp } = useMixManifoldSupply();
   const joins = trimJoins();
   return (
     <g>
-      <Junction x={joins.flightDeck[0]} y={joins.flightDeck[1]} temp={T.mix} inactive={manifoldOff} />
-      <Junction x={joins.fwdCab[0]} y={joins.fwdCab[1]} temp={T.mix} inactive={manifoldOff} />
-      <Junction x={joins.aftCabLeft[0]} y={joins.aftCabLeft[1]} temp={T.mix} inactive={manifoldOff} />
-      <Junction x={joins.aftCabRight[0]} y={joins.aftCabRight[1]} temp={T.mix} inactive={manifoldOff} />
+      <Junction x={joins.flightDeck[0]} y={joins.flightDeck[1]} temp={mixTemp} inactive={manifoldOff} />
+      <Junction x={joins.fwdCab[0]} y={joins.fwdCab[1]} temp={mixTemp} inactive={manifoldOff} />
+      <Junction x={joins.aftCabLeft[0]} y={joins.aftCabLeft[1]} temp={mixTemp} inactive={manifoldOff} />
+      <Junction x={joins.aftCabRight[0]} y={joins.aftCabRight[1]} temp={mixTemp} inactive={manifoldOff} />
     </g>
   );
 }
@@ -1735,7 +1741,7 @@ function TrimAirJoins() {
 export function PackMockupLayer() {
   const left = usePackSupply("L");
   const right = usePackSupply("R");
-  const { manifoldOff } = useMixManifoldSupply();
+  const { manifoldOff, mixTemp } = useMixManifoldSupply();
   return (
     <g data-mockup="packs">
       <TrimAir />
@@ -1750,7 +1756,7 @@ export function PackMockupLayer() {
           <title>Mix manifold</title>
           <circle r={MIX_R} className="fill-sim-surface stroke-white" strokeWidth="0.55" />
           {!manifoldOff && (
-            <circle r={MIX_R - 0.7} fill="none" stroke={getTemperatureColor(T.mix)} strokeWidth="0.32" />
+            <circle r={MIX_R - 0.7} fill="none" stroke={getTemperatureColor(mixTemp)} strokeWidth="0.32" />
           )}
           <GroundCartConnection />
         </g>
@@ -1765,7 +1771,7 @@ export function PackMockupLayer() {
       <Junction
         x={FD_TEE[0]}
         y={FD_TEE[1]}
-        temp={left.packOff ? T.mix : T.packOut}
+        temp={left.packOff ? mixTemp : T.packOut}
         inactive={manifoldOff}
       />
       <TrimAirJoins />
