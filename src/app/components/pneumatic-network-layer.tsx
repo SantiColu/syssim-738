@@ -8,7 +8,6 @@ import {
   type PneumaticSolution,
   type Point,
   type SolvedNodeState,
-  type ValveKind,
 } from "../simulation/pneumatic/types";
 import {
   KNOWN_CONSUMERS,
@@ -103,12 +102,9 @@ function ValveNode({
     valveKind === "precooler" ||
     valveKind === "precooler-reverse" ||
     valveKind === "heat-exchanger";
-  const effectiveAngle =
-    valveKind === "starter-turbine"
-      ? 0
-      : isReverseCheck
-        ? angle + 180
-        : angle;
+  // Redondeado: atan2 puede diferir en el último bit entre Node (SSR) y el navegador → hydration mismatch
+  const rawAngle = valveKind === "starter-turbine" ? 0 : isReverseCheck ? angle + 180 : angle;
+  const effectiveAngle = Math.round(rawAngle * 100) / 100;
   const glyphScale = isPrecooler || valveKind === "starter-turbine" ? 1 : VALVE_SCALE;
   const isEnergized = solved.energized;
   const mediumColor = isEnergized
@@ -512,70 +508,6 @@ function SourceInletNode({
         />
       </g>
     </g>
-  );
-}
-
-const LEGEND_MEDIUM: SolvedNodeState = {
-  energized: true,
-  pressurePsi: 36,
-  temperatureC: 200,
-  sourceId: "legend",
-};
-
-export function PneumaticAccessoryLegendIcon({
-  kind,
-  colorMode,
-}: {
-  kind: ValveKind;
-  colorMode: PneumaticColorMode;
-}) {
-  const node: Extract<PneumaticNode, { kind: "accessory" }> = {
-    id: `legend-${kind}`,
-    kind: "accessory",
-    accessory: { kind, normallyOpen: true },
-  };
-
-  return (
-    <svg
-      className="h-4 w-5 shrink-0 overflow-visible"
-      viewBox="-7 -5 14 10"
-      aria-hidden="true"
-    >
-      <ValveNode
-        node={node}
-        point={{ x: 0, y: 0 }}
-        solved={LEGEND_MEDIUM}
-        angle={0}
-        isOpen
-        colorMode={colorMode}
-        showTitle={false}
-      />
-    </svg>
-  );
-}
-
-export function PneumaticSourceLegendIcon({
-  colorMode,
-}: {
-  colorMode: PneumaticColorMode;
-}) {
-  const node: Extract<PneumaticNode, { kind: "source" }> = {
-    id: "legend-source",
-    kind: "source",
-    sourceKind: "engine",
-    label: "Air source",
-  };
-
-  return (
-    <svg className="size-4 shrink-0 overflow-visible" viewBox="-5 -5 10 10" aria-hidden="true">
-      <SourceInletNode
-        node={node}
-        point={{ x: 0, y: 0 }}
-        solved={LEGEND_MEDIUM}
-        colorMode={colorMode}
-        showTitle={false}
-      />
-    </svg>
   );
 }
 

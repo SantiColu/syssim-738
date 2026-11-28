@@ -14,7 +14,7 @@ export const AIRCRAFT_VARIANTS: { id: AircraftVariant; label: string; descriptio
   { id: "original", label: "ORIGINAL", description: "737-800 de serie: tanques 1, 2 y central" },
   {
     id: "tp5",
-    label: "TP5",
+    label: "REDISEÑO",
     description: "Rediseño del TP5 (alternativa B): 2 tanques interiores de alimentación y 2 exteriores de transferencia",
   },
 ];

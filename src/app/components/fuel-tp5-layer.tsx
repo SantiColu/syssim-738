@@ -53,7 +53,12 @@ import {
   FUEL,
   FuelLine,
   IDLE,
+  FLAPPER_SCALE,
+  FlapperGlyph,
+  JET_PUMP_HALF_LENGTH,
   JetPumpGlyph,
+  ProbeGlyph,
+  probeStations,
   NEA,
   NgsBleedInlet,
   PumpGlyph,
@@ -75,6 +80,7 @@ import {
   RIB25,
   RIB5,
   SIDE_OF_BODY,
+  U,
   wingBox,
   Y,
 } from "./wing-geometry";
@@ -118,7 +124,19 @@ const PUMP_AT: Record<Tp5PumpId, P> = {
 const CROSSFEED_VALVE: P = [380, r2(Y(C_MANIFOLD))];
 const BYPASS_MOUTH = L(S_BYPASS, C_MANIFOLD - 0.8);
 const BYPASS_CHECK = L(S_BYPASS, C_MANIFOLD - 0.38);
-const EJECTOR = L(0.45, C_MANIFOLD - 0.55);
+const S_EJECTOR = 0.45;
+const C_EJECTOR = C_MANIFOLD - 0.55;
+const EJECTOR = L(S_EJECTOR, C_EJECTOR);
+/** Medio largo del símbolo en m (escala compartida con el original). */
+const EJECTOR_HALF_S = JET_PUMP_HALF_LENGTH / U;
+// Entrada motriz del lado del eje, desde el colector entre la bomba A y el crossfeed
+const EJECTOR_MOTIVE: P[] = [L(0.2, C_MANIFOLD), L(0.2, C_EJECTOR), L(S_EJECTOR - EJECTOR_HALF_S, C_EJECTOR)];
+// Succión de agua en el punto bajo de la celda colectora, junto a la tobera
+const EJECTOR_SUCTION_PORT = L(S_EJECTOR - 0.03, C_EJECTOR - 0.28);
+const EJECTOR_SUCTION: P[] = [EJECTOR_SUCTION_PORT, L(S_EJECTOR - 0.03, C_EJECTOR)];
+// Descarga del difusor hacia la entrada de las bombas
+const EJECTOR_OUTLET_PORT = L(S_EJECTOR + EJECTOR_HALF_S + 0.2, C_EJECTOR);
+const EJECTOR_OUTLET: P[] = [L(S_EJECTOR + EJECTOR_HALF_S, C_EJECTOR), EJECTOR_OUTLET_PORT];
 
 // Línea al motor: del extremo exterior del colector, por detrás del larguero delantero, a la válvula de corte
 const S_SPAR_VALVE = 5.3;
@@ -159,6 +177,8 @@ const TRANSFER_AT: Record<Tp5TransferValveId, P> = {
   xfer2a: onSide("right", L(SPLIT, midChordC(SPLIT, 0.57))),
   xfer2b: onSide("right", L(SPLIT, midChordC(SPLIT, 0.8))),
 };
+/** Largo de cada tramo de cañería a los lados de la válvula de transferencia. */
+const XFER_STUB = 2.5;
 const S_DETECTOR = 6.9;
 const DETECTOR_AT: Record<Tp5DetectorId, P> = {
   det1a: L(S_DETECTOR, midChordC(S_DETECTOR, 0.62)),
@@ -194,15 +214,17 @@ function trunkSegment(s0: number, s1: number): P[] {
   const knots = [s0, ...(s0 < s1 ? inner : inner.reverse()), s1];
   return knots.map(trunkAt);
 }
+/** Largo del ramal de la troncal a cada válvula de carga; la válvula queda en el medio. */
+const FUELING_BRANCH_LEN = 0.45;
 const fuelingValveAt = (tank: Tp5TankId): P => {
   const { side, kind } = TP5_TANK_INFO[tank];
   const s = S_FUELING_VALVE[kind];
-  return onSide(side, L(s, frontSparC(s) + REFUEL_DC + 0.26));
+  return onSide(side, L(s, frontSparC(s) + REFUEL_DC + FUELING_BRANCH_LEN / 2));
 };
 const fuelingBranch = (tank: Tp5TankId): P[] => {
   const { side, kind } = TP5_TANK_INFO[tank];
   const s = S_FUELING_VALVE[kind];
-  return [onSide(side, L(s, frontSparC(s) + REFUEL_DC)), onSide(side, L(s, frontSparC(s) + REFUEL_DC + 0.6))];
+  return [onSide(side, L(s, frontSparC(s) + REFUEL_DC)), onSide(side, L(s, frontSparC(s) + REFUEL_DC + FUELING_BRANCH_LEN))];
 };
 const DEFUEL_VALVE = onSide("right", L(S_DEFUEL, frontSparC(S_DEFUEL) + (FEED_DC + REFUEL_DC) / 2));
 const DEFUEL_LINE: P[] = [onSide("right", L(S_DEFUEL, frontSparC(S_DEFUEL) + FEED_DC)), trunkAt(S_DEFUEL)];
@@ -215,11 +237,23 @@ const S_SURGE = RIB22 + 0.25;
 const VENT_ROUTES: P[][] = [
   // Ascenso: los dos canales pegados al larguero delantero, en paralelo, como en el original
   frontRoute(SIDE_OF_BODY, S_SURGE, 0.05), // ascenso, interior
-  frontRoute(SPLIT + 0.9, S_SURGE, 0.14), // ascenso, exterior
+  frontRoute(SPLIT + 0.15, S_SURGE, 0.14), // ascenso, exterior: arranca pegado a la costilla estanca
   [L(7.75, rearSparC(7.75) - 0.12), L(S_SURGE, rearSparC(S_SURGE) - 0.12)], // picada, interior
 ];
 const OUTER_DIVE_VENT = L(RIB22, midChordC(RIB22));
 const VENT_SCOOP = L(15.0, midChordC(15.0));
+
+// Medición (17): 10 sondas por tanque interior y 7 por exterior, con las mismas
+// estaciones que el informe y el CAD (scripts/esquema_sistema.py, cad_combustible.py)
+const PROBE_STATIONS = [
+  ...probeStations(10, 0.4, SPLIT - 0.6, 0.42),
+  ...probeStations(7, SPLIT + 0.9, RIB22 - 0.9, 0.72),
+];
+/** Compensadores en el punto bajo de cada tanque (cad_combustible.py). */
+const COMPENSATOR_STATIONS = [
+  { s: 0.8, chord: 0.55, kind: "interior" },
+  { s: SPLIT + 0.5, chord: 0.6, kind: "exterior" },
+];
 
 // NGS (19-20): módulo en la bahía de packs izquierda (el mismo punto que la red neumática)
 const NGS_POSITION = MAIN_PNEUMATIC_SYSTEM.layout.nodePositions[PNEUMATIC_NODE.nitrogenGeneration];
@@ -238,9 +272,10 @@ const TEMP_STEPS = [15, 35, 50, -20, -45];
 const LABEL_ANGLE = (Math.atan((0.501 + 0.382) / 2) * 180) / Math.PI;
 const TANK_LABEL: Record<Tp5TankId, { at: P }> = {
   inner1: { at: L(6.0, midChordC(6.0, 0.6)) },
-  outer1: { at: L(11.0, midChordC(11.0)) },
+  // Al 42 % de la cuerda: deja libre la fila de sondas (72 %)
+  outer1: { at: L(11.0, midChordC(11.0, 0.42)) },
   inner2: { at: onSide("right", L(6.0, midChordC(6.0, 0.6))) },
-  outer2: { at: onSide("right", L(11.0, midChordC(11.0))) },
+  outer2: { at: onSide("right", L(11.0, midChordC(11.0, 0.42))) },
 };
 const QUANTITY_STEP_KG: Record<"inner" | "outer", number> = { inner: 500, outer: 250 };
 
@@ -312,13 +347,11 @@ function CollectorFlappers() {
             <g key={`${side}${fraction}`} transform={`translate(${x} ${y})`}>
               <title>{`Clapeta de la celda colectora · costilla 5 (4,74 m) · tanque interior ${side === "left" ? "1" : "2"}
 Sólo deja pasar combustible hacia las bombas: mantiene llena la celda colectora en maniobras (TP5 2.5, componente 3)`}</title>
-              <circle r="1" fill="transparent" />
-              <path
-                d={side === "left" ? "M -0.4 -0.6 L 0.4 0 L -0.4 0.6" : "M 0.4 -0.6 L -0.4 0 L 0.4 0.6"}
-                className="fill-none"
-                stroke={FUEL}
-                strokeWidth="0.22"
-              />
+              <circle r="1.4" fill="transparent" />
+              {/* Espejado en el ala derecha: el paso permitido siempre apunta al eje */}
+              <g transform={`scale(${side === "left" ? FLAPPER_SCALE : -FLAPPER_SCALE} ${FLAPPER_SCALE})`}>
+                <FlapperGlyph />
+              </g>
             </g>
           );
         }),
@@ -547,12 +580,39 @@ function Ejectors() {
         const active = indications.pumps[`p${n}a` as Tp5PumpId].operating || indications.pumps[`p${n}b` as Tp5PumpId].operating;
         const [x, y] = onSide(side, EJECTOR);
         return (
-          <g key={side} transform={`translate(${x} ${y}) rotate(${side === "left" ? 180 : 0})`}>
-            <title>{`Eyector de agua · celda colectora del tanque interior ${n} (TP5 2.5, componente 4)
+          <g key={side}>
+            {/* Caudal motriz: sale de la descarga de las bombas, por eso va con la presión del colector */}
+            <FuelLine
+              points={mirrorAll(side, EJECTOR_MOTIVE)}
+              state={active ? "pressure" : "none"}
+              flowing={active}
+              width={0.35}
+              title={`Caudal motriz del eyector ${n}: derivación del colector de bombas a la tobera`}
+            />
+            <FuelLine
+              points={mirrorAll(side, EJECTOR_SUCTION)}
+              state={active ? "suction" : "none"}
+              flowing={active}
+              width={0.3}
+              title={`Succión del eyector ${n}: toma de agua en el punto bajo de la celda colectora`}
+            />
+            <TankPort at={onSide(side, EJECTOR_SUCTION_PORT)} color={active ? FUEL : IDLE} />
+            <FuelLine
+              points={mirrorAll(side, EJECTOR_OUTLET)}
+              state={active ? "suction" : "none"}
+              flowing={active}
+              width={0.3}
+              title={`Descarga del eyector ${n}: agua y combustible a la entrada de las bombas`}
+            />
+            <TankPort at={onSide(side, EJECTOR_OUTLET_PORT)} color={active ? FUEL : IDLE} />
+            {/* Tobera del lado del eje (entrada motriz), difusor hacia afuera */}
+            <g transform={`translate(${x} ${y}) rotate(${side === "left" ? 180 : 0})`}>
+              <title>{`Eyector de agua · celda colectora del tanque interior ${n} (TP5 2.5, componente 4)
 Movido por una parte del caudal de las bombas: extrae el agua del punto bajo y la mezcla con el combustible al motor
 Estado: ${active ? "FUNCIONANDO" : "detenido (sin bombas)"}`}</title>
-            <circle r="1.3" fill="transparent" />
-            <JetPumpGlyph active={active} />
+              <circle r="1.7" fill="transparent" />
+              <JetPumpGlyph active={active} />
+            </g>
           </g>
         );
       })}
@@ -741,7 +801,7 @@ function Transfer() {
         return (
           <g key={valve}>
             <FuelLine
-              points={[[x + outboard * 4.5, y], [x - outboard * 4.5, y]]}
+              points={[[x + outboard * XFER_STUB, y], [x - outboard * XFER_STUB, y]]}
               color={XFER}
               state={flowing ? "active" : "none"}
               flowing={flowing}
@@ -962,6 +1022,39 @@ Cada tanque tiene dos entradas abiertas (14): la de ascenso en la esquina interi
   );
 }
 
+/** Sondas capacitivas (17) y compensadores: equipo fijo, con su tooltip. */
+function GaugingProbes() {
+  return (
+    <g>
+      {(["left", "right"] as const).map((side) => (
+        <g key={side}>
+          {PROBE_STATIONS.map(({ s, chord }) => {
+            const [x, y] = onSide(side, L(s, midChordC(s, chord)));
+            return (
+              <g key={s} transform={`translate(${x} ${y})`}>
+                <title>{`Sonda capacitiva de cantidad · ${s < SPLIT ? "tanque interior" : "tanque exterior"} ${side === "left" ? "1" : "2"} · ${s.toFixed(1).replace(".", ",")} m del eje
+10 por tanque interior y 7 por exterior, repartidas a lo largo del tanque para medir en cualquier actitud (TP5 2.5, componente 17)`}</title>
+                <circle r="0.9" fill="transparent" />
+                <ProbeGlyph />
+              </g>
+            );
+          })}
+          {COMPENSATOR_STATIONS.map(({ s, chord, kind }) => {
+            const [x, y] = onSide(side, L(s, midChordC(s, chord)));
+            return (
+              <g key={kind} transform={`translate(${x} ${y})`}>
+                <title>{`Compensador · tanque ${kind} ${side === "left" ? "1" : "2"}: en el punto bajo, corrige la medición por la densidad (TP5 2.5, componente 17)`}</title>
+                <circle r="0.9" fill="transparent" />
+                <ProbeGlyph compensator />
+              </g>
+            );
+          })}
+        </g>
+      ))}
+    </g>
+  );
+}
+
 function TempSensor() {
   const { state, dispatch } = useFuelTp5();
   const t = state.fuelTempC;
@@ -1037,6 +1130,7 @@ export function FuelTp5Layer({ onOpenFuelingPanel }: { onOpenFuelingPanel: () =>
     <g data-layer="fuel-tp5" className="select-none" aria-label="Sistema de combustible del TP5">
       <FuelCasingLayer>
         <CollectorFlappers />
+        <GaugingProbes />
         <VentTitles />
         <FuelingStation onOpenPanel={onOpenFuelingPanel} />
         <NgsModule />
@@ -1099,25 +1193,3 @@ function FuelingDoor() {
   }, [dispatch]);
   return null;
 }
-
-// ---------------------------------------------------------------------------
-// Leyenda
-
-export const FUEL_TP5_LEGEND: { kind: "inner" | "outer" | "xfer" | "detector"; label: string }[] = [
-  { kind: "inner", label: "INNER (FEED) TANK" },
-  { kind: "outer", label: "OUTER (XFER) TANK" },
-  { kind: "xfer", label: "GRAVITY XFER" },
-  { kind: "detector", label: "LEVEL DETECTOR" },
-];
-
-export function FuelTp5LegendIcon({ kind }: { kind: (typeof FUEL_TP5_LEGEND)[number]["kind"] }) {
-  return (
-    <svg className="h-4 w-5 shrink-0 overflow-visible" viewBox="-3.5 -2.5 7 5" aria-hidden="true">
-      {kind === "inner" && <rect x="-2.6" y="-1.6" width="5.2" height="3.2" rx="0.3" fill={FUEL} fillOpacity="0.25" stroke={FUEL} strokeOpacity="0.6" strokeWidth="0.3" />}
-      {kind === "outer" && <rect x="-2.6" y="-1.6" width="5.2" height="3.2" rx="0.3" fill={XFER} fillOpacity="0.25" stroke={XFER} strokeOpacity="0.6" strokeWidth="0.3" />}
-      {kind === "xfer" && <path d="M -3 0 H 3" stroke={XFER} strokeWidth="0.7" strokeLinecap="round" />}
-      {kind === "detector" && <rect x="-0.9" y="-0.9" width="1.8" height="1.8" fill={XFER} stroke={XFER} strokeWidth="0.3" />}
-    </svg>
-  );
-}
-

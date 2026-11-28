@@ -247,8 +247,13 @@ export const APU_FUEL_LINE: P[] = [
 // from the FWD 1 pump enters through the nozzle (inboard end, center tank
 // side), draws center tank fuel in from below and leaves through the diffuser
 // (outboard end) into tank No. 1
+/** Escala de los eyectores / jet pumps, la misma en los dos aviones. */
+export const JET_PUMP_SCALE = 1.3;
+/** Medio largo del símbolo en unidades del plano (el trazo mide 6 a escala 0,36). */
+export const JET_PUMP_HALF_LENGTH = 3 * 0.36 * JET_PUMP_SCALE;
+
 const JET_PUMP: P = behindFrontSpar(RIB5, 1.45);
-const JET_HALF_LENGTH = 1.08;
+const JET_HALF_LENGTH = JET_PUMP_HALF_LENGTH;
 const SCAVENGE_INLET: P = pt(X(-3.6), JET_PUMP[1] + 3.1);
 const SCAVENGE_SUCTION: P[] = [SCAVENGE_INLET, [JET_PUMP[0] + 0.6, SCAVENGE_INLET[1]], [JET_PUMP[0] + 0.6, JET_PUMP[1] + 0.55]];
 const SCAVENGE_MOTIVE: P[] = [
@@ -324,12 +329,33 @@ const TEMP_STEPS = [15, 35, 50, -20, -45];
  * center tank, on the rear spar. Driven by the boost pumps, they pick up water
  * at the low point and discharge it into the pump inlets.
  */
-const WATER_EJECTORS: { id: string; tank: TankId; pumps: PumpId[]; at: P }[] = [
-  { id: "tank1", tank: "tank1", pumps: ["fwd1", "aft1"], at: pt(X(-6.15), rearSparY(6.15) - 4.7) },
-  { id: "ctrL", tank: "center", pumps: ["ctrL"], at: pt(X(-0.25), CENTER_PUMP_Y) },
-  { id: "ctrR", tank: "center", pumps: ["ctrR"], at: pt(X(0.25), CENTER_PUMP_Y) },
-  { id: "tank2", tank: "tank2", pumps: ["fwd2", "aft2"], at: pt(X(6.15), rearSparY(6.15) - 4.7) },
+const WATER_EJECTORS: { id: string; tank: TankId; pumps: PumpId[]; at: P; tap: P }[] = [
+  // tap: toma del caudal motriz sobre la descarga de la bomba (en las centrales, pasando su check valve)
+  { id: "tank1", tank: "tank1", pumps: ["fwd1", "aft1"], at: pt(X(-6.15), rearSparY(6.15) - 4.7), tap: [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2] },
+  { id: "ctrL", tank: "center", pumps: ["ctrL"], at: pt(X(-0.25), CENTER_PUMP_Y), tap: [LEFT.ctrPump[0], CROSSFEED_Y + 1.8] },
+  { id: "ctrR", tank: "center", pumps: ["ctrR"], at: pt(X(0.25), CENTER_PUMP_Y), tap: onSide("right", [LEFT.ctrPump[0], CROSSFEED_Y + 1.8]) },
+  { id: "tank2", tank: "tank2", pumps: ["fwd2", "aft2"], at: pt(X(6.15), rearSparY(6.15) - 4.7), tap: onSide("right", [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2]) },
 ];
+/**
+ * Cañerías de un eyector de agua (mismo dibujo que en el rediseño): motriz
+ * desde la descarga de la bomba a la tobera (lado del eje), succión del punto
+ * bajo hacia adelante y descarga del difusor hacia afuera.
+ */
+function waterEjectorLines({ at: [x, y], tap }: { at: P; tap: P }) {
+  const inboard = x < 380 ? 1 : -1;
+  const nozzle = x + inboard * JET_PUMP_HALF_LENGTH;
+  const diffuser = x - inboard * JET_PUMP_HALF_LENGTH;
+  const bend = nozzle + inboard * 1;
+  const suctionPort: P = [x + inboard * 0.4, y - 3.7];
+  const outletPort: P = [diffuser - inboard * 2.66, y];
+  return {
+    motive: [tap, [bend, tap[1]], [bend, y], [nozzle, y]] as P[],
+    suction: [suctionPort, [suctionPort[0], y]] as P[],
+    suctionPort,
+    outlet: [[diffuser, y], outletPort] as P[],
+    outletPort,
+  };
+}
 /**
  * Sump drain valves (JCT-0151 28-11): at the low point of each tank, on the
  * lower skin. Main tanks just outboard of rib 5, surge tanks outboard of rib
@@ -359,16 +385,32 @@ const MEASURING_STICKS: { name: string; at: P }[] = [
   ]),
 ];
 /**
- * FQIS tank units (JCT-0151 28-41): twelve per main tank and eight in the
- * center tank, plus a compensator at each tank low point. Their positions are
- * not published: illustrative spacing.
+ * Estaciones equiespaciadas de `count` sondas entre `s0` y `s1`, a la fracción
+ * de cuerda `chord`. Es el criterio del informe del rediseño
+ * (scripts/esquema_sistema.py): repartidas a lo largo de la envergadura de
+ * cada tanque, para que midan bien en cualquier actitud.
  */
-const FQIS_UNITS: P[] = [
-  ...[0.4, 1.3, 2.7, 4.0].flatMap((s) => [pt(X(-s), Y(midChordC(s, 0.45))), pt(X(s), Y(midChordC(s, 0.45)))]),
-  ...Array.from({ length: 12 }, (_, i) => 6.6 + i * 0.64).flatMap((s) => [
-    pt(X(-s), Y(midChordC(s, 0.78))),
-    pt(X(s), Y(midChordC(s, 0.78))),
-  ]),
+export function probeStations(count: number, s0: number, s1: number, chord: number): { s: number; chord: number }[] {
+  return Array.from({ length: count }, (_, k) => ({ s: s0 + (k * (s1 - s0)) / (count - 1), chord }));
+}
+
+/**
+ * FQIS tank units (JCT-0151 28-41): twelve per main tank and eight in the
+ * center tank (four per side), plus a compensator at each tank low point.
+ * Boeing does not publish their positions: they are spread along each tank
+ * with the same rule as the redesign (0,4 m from the inner end, 0,6-0,9 m
+ * from the outer one).
+ */
+const FQIS_STATIONS = [
+  ...probeStations(4, 0.4, RIB5 - 0.6, 0.45), // central, cada lado
+  ...probeStations(12, RIB5 + 0.9, RIB22 - 0.9, 0.75), // principales
+];
+const FQIS_UNITS: P[] = FQIS_STATIONS.flatMap(({ s, chord }) => [pt(X(-s), Y(midChordC(s, chord))), pt(X(s), Y(midChordC(s, chord)))]);
+/** Compensadores en el punto bajo: junto al sump drain de cada principal y uno en el central. */
+const FQIS_COMPENSATORS: { name: string; at: P }[] = [
+  { name: "tanque 1", at: pt(X(-(RIB5 + 0.5)), Y(midChordC(RIB5 + 0.5, 0.6))) },
+  { name: "tanque central", at: pt(X(-0.8), Y(midChordC(0.8, 0.55))) },
+  { name: "tanque 2", at: pt(X(RIB5 + 0.5), Y(midChordC(RIB5 + 0.5, 0.6))) },
 ];
 
 /**
@@ -388,9 +430,10 @@ export const NGS_INDICATOR_AT: P = [397.6, 296.6];
 // Wing sweep at mid chord, for the tank labels
 const LABEL_ANGLE = (Math.atan((0.501 + 0.382) / 2) * 180) / Math.PI;
 const TANK_LABEL: Record<TankId, { at: P; angle: number; name: string }> = {
-  tank1: { at: pt(X(-10.8), (frontSparY(10.8) + rearSparY(10.8)) / 2), angle: -LABEL_ANGLE, name: "TANK 1" },
+  // Al 42 % de la cuerda: deja libre la fila de sondas del FQIS (75 %)
+  tank1: { at: pt(X(-10.8), Y(midChordC(10.8, 0.42))), angle: -LABEL_ANGLE, name: "TANK 1" },
   center: { at: [380, 248.6], angle: 0, name: "CENTER" },
-  tank2: { at: pt(X(10.8), (frontSparY(10.8) + rearSparY(10.8)) / 2), angle: LABEL_ANGLE, name: "TANK 2" },
+  tank2: { at: pt(X(10.8), Y(midChordC(10.8, 0.42))), angle: LABEL_ANGLE, name: "TANK 2" },
 };
 const QUANTITY_STEP_KG: Record<TankId, number> = { tank1: 250, center: 1000, tank2: 250 };
 
@@ -557,6 +600,40 @@ export function CheckValveGlyph({ x, y, angle }: { x: number; y: number; angle: 
   );
 }
 
+/**
+ * Sonda capacitiva del FQIS vista en planta: los dos tubos coaxiales que
+ * forman el capacitor. El compensador lleva el tubo interior lleno (siempre
+ * sumergido).
+ */
+export function ProbeGlyph({ compensator = false }: { compensator?: boolean }) {
+  return (
+    <g className="pointer-events-none">
+      <circle r="0.5" className="fill-sim-surface stroke-white" strokeWidth="0.13" />
+      <circle r="0.2" className={compensator ? "fill-white" : "fill-none stroke-white"} strokeWidth="0.1" />
+    </g>
+  );
+}
+
+/** Escala de las clapetas (flappers / baffle check valves), la misma en los dos aviones. */
+export const FLAPPER_SCALE = 1.5;
+
+/**
+ * Clapeta (flapper): caja con la hoja articulada arriba, abierta hacia +x, y
+ * la flecha del único sentido de paso.
+ */
+export function FlapperGlyph() {
+  return (
+    <g className="pointer-events-none">
+      <rect x="-0.8" y="-0.65" width="1.6" height="1.3" rx="0.15" className="fill-sim-surface stroke-white" strokeWidth="0.15" />
+      {/* Asiento (costilla) y hoja abierta desde la bisagra */}
+      <line x1="-0.3" y1="-0.45" x2="-0.3" y2="0.45" stroke="#71717a" strokeWidth="0.1" />
+      <line x1="-0.3" y1="-0.42" x2="0.2" y2="0.38" stroke="#ffffff" strokeWidth="0.16" strokeLinecap="round" />
+      <circle cx="-0.3" cy="-0.42" r="0.11" fill="#ffffff" />
+      <path d="M 0.3 -0.35 L 0.62 -0.1 L 0.3 0.15 Z" fill={FUEL} />
+    </g>
+  );
+}
+
 /** Fueling valve: solenoid operated (override plunger), bow tie with an S. */
 export function SolenoidValveGlyph({ open }: { open: boolean }) {
   const color = open ? REFUEL : "#ffffff";
@@ -578,17 +655,18 @@ export function SolenoidValveGlyph({ open }: { open: boolean }) {
   );
 }
 
-export function JetPumpGlyph({ active }: { active: boolean }) {
+export function JetPumpGlyph({ active, color = FUEL }: { active: boolean; color?: string }) {
   return (
-    <g transform="scale(0.36)">
+    <g transform={`scale(${0.36 * JET_PUMP_SCALE})`}>
       <path
         d="M -3 -1.8 L -0.6 -0.6 L 0.6 -0.6 L 3 -1.6 L 3 1.6 L 0.6 0.6 L -0.6 0.6 L -3 1.8 Z"
         className="fill-sim-surface"
-        stroke={active ? SCAVENGE : "#a1a1aa"}
+        stroke="#ffffff"
         strokeWidth="0.55"
         strokeLinejoin="round"
       />
-      <line x1="-2.2" y1="0" x2="0.4" y2="0" stroke={active ? SCAVENGE : "#a1a1aa"} strokeWidth="0.45" />
+      {/* Tobera motriz: con color mientras hay caudal motriz */}
+      <line x1="-2.2" y1="0" x2="0.4" y2="0" stroke={active ? color : "#a1a1aa"} strokeWidth="0.45" />
     </g>
   );
 }
@@ -687,12 +765,11 @@ function TankValves() {
           <g key={side}>
             <g transform={`translate(${x} ${midY})`}>
               <title>Rib 8: baffle check valves (el combustible pasa sólo hacia adentro, a las bombas)</title>
-              <circle r="1.1" fill="transparent" />
-              <path
-                d={side === "left" ? "M -0.4 -0.6 L 0.4 0 L -0.4 0.6" : "M 0.4 -0.6 L -0.4 0 L 0.4 0.6"}
-                className="fill-none stroke-zinc-400"
-                strokeWidth="0.22"
-              />
+              <circle r="1.4" fill="transparent" />
+              {/* Espejado en el ala derecha: el paso permitido siempre apunta al eje */}
+              <g transform={`scale(${side === "left" ? FLAPPER_SCALE : -FLAPPER_SCALE} ${FLAPPER_SCALE})`}>
+                <FlapperGlyph />
+              </g>
             </g>
             <g transform={`translate(${fx} ${fy})`}>
               <title>{`Fuel vent float valve · rib 22 · tanque ${side === "left" ? "1" : "2"} ↔ surge tank: iguala la presión en crucero y descenso, cuando el extremo exterior es el punto alto (JCT-0151 28-13)`}</title>
@@ -1159,7 +1236,7 @@ Estado: ${active ? "TRANSFIRIENDO" : state.scavengeLatched ? "armado (falta la b
       <TankPort at={SCAVENGE_OUTLET} color={active ? SCAVENGE : IDLE} />
       {/* Nozzle on the inboard end, diffuser opening outboard */}
       <g transform={`translate(${JET_PUMP[0]} ${JET_PUMP[1]}) rotate(180)`}>
-        <JetPumpGlyph active={active} />
+        <JetPumpGlyph active={active} color={SCAVENGE} />
       </g>
     </g>
   );
@@ -1480,15 +1557,24 @@ function WaterEjectors() {
   const { indications } = useFuel();
   return (
     <g>
-      {WATER_EJECTORS.map(({ id, tank, pumps, at }) => {
+      {WATER_EJECTORS.map((ejector) => {
+        const { id, tank, pumps, at } = ejector;
         const active = pumps.some((pump) => indications.pumps[pump].operating);
+        const lines = waterEjectorLines(ejector);
         return (
-          <g key={id} transform={`translate(${at[0]} ${at[1]}) rotate(${at[0] < 380 ? 180 : 0}) scale(0.7)`}>
-            <title>{`Water scavenge ejector · ${tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`}, larguero trasero (JCT-0151 28-22)
+          <g key={id}>
+            <FuelLine points={lines.motive} state={active ? "pressure" : "none"} flowing={active} width={0.35} title="Caudal motriz del eyector: derivación de la descarga de la bomba a la tobera" />
+            <FuelLine points={lines.suction} state={active ? "suction" : "none"} flowing={active} width={0.3} title="Succión del eyector: toma de agua en el punto bajo del tanque" />
+            <TankPort at={lines.suctionPort} color={active ? FUEL : IDLE} />
+            <FuelLine points={lines.outlet} state={active ? "suction" : "none"} flowing={active} width={0.3} title="Descarga del eyector: agua y combustible a la entrada de las bombas" />
+            <TankPort at={lines.outletPort} color={active ? FUEL : IDLE} />
+            <g transform={`translate(${at[0]} ${at[1]}) rotate(${at[0] < 380 ? 180 : 0})`}>
+              <title>{`Water scavenge ejector · ${tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`}, larguero trasero (JCT-0151 28-22)
 Jet pump movida por ${pumps.length > 1 ? "las bombas del tanque" : `la bomba ${PUMPS[pumps[0]].label}`}: toma el agua del punto bajo y la descarga en la entrada de las bombas
 Estado: ${active ? "FUNCIONANDO" : "detenido (sin bombas)"}`}</title>
-            <circle r="1.6" fill="transparent" />
-            <JetPumpGlyph active={active} />
+              <circle r="1.7" fill="transparent" />
+              <JetPumpGlyph active={active} />
+            </g>
           </g>
         );
       })}
@@ -1516,9 +1602,18 @@ function TankEquipment() {
         </g>
       ))}
       {FQIS_UNITS.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="0.22" className="fill-zinc-500">
-          <title>Tank unit (sonda capacitiva) del FQIS: 12 por tanque principal y 8 en el central (JCT-0151 28-41); posición ilustrativa</title>
-        </circle>
+        <g key={i} transform={`translate(${x} ${y})`}>
+          <title>Tank unit (sonda capacitiva) del FQIS: 12 por tanque principal y 8 en el central (JCT-0151 28-41); Boeing no publica su posición: repartidas a lo largo del tanque</title>
+          <circle r="0.9" fill="transparent" />
+          <ProbeGlyph />
+        </g>
+      ))}
+      {FQIS_COMPENSATORS.map(({ name, at }) => (
+        <g key={name} transform={`translate(${at[0]} ${at[1]})`}>
+          <title>{`Compensador del FQIS · ${name}: sonda siempre sumergida en el punto bajo, corrige la medición por la constante dieléctrica del combustible (JCT-0151 28-41)`}</title>
+          <circle r="0.9" fill="transparent" />
+          <ProbeGlyph compensator />
+        </g>
       ))}
     </g>
   );
@@ -1643,72 +1738,5 @@ export function NgsIndicatorPopover({
     >
       <NgsIndicator />
     </PlanViewPopover>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Legend
-
-export type FuelLegendKind =
-  | "feed"
-  | "suction"
-  | "refuel"
-  | "scavenge"
-  | "vent"
-  | "pump"
-  | "check"
-  | "fueling-valve"
-  | "jet-pump"
-  | "filter"
-  | "tank";
-
-export const FUEL_LEGEND: { kind: FuelLegendKind; label: string }[] = [
-  { kind: "tank", label: "FUEL TANK" },
-  { kind: "feed", label: "FUEL FEED" },
-  { kind: "suction", label: "SUCTION FEED" },
-  { kind: "refuel", label: "REFUEL" },
-  { kind: "scavenge", label: "SCAVENGE" },
-  { kind: "vent", label: "VENT" },
-  { kind: "pump", label: "AC PUMP" },
-  { kind: "check", label: "FUEL CHECK" },
-  { kind: "fueling-valve", label: "FUELING VALVE" },
-  { kind: "jet-pump", label: "JET PUMP" },
-  { kind: "filter", label: "FUEL FILTER" },
-];
-
-export function FuelLegendIcon({ kind }: { kind: FuelLegendKind }) {
-  const line = (color: string, dash?: string) => (
-    <path d="M -3 0 H 3" stroke={color} strokeWidth="0.7" strokeDasharray={dash} strokeLinecap="round" />
-  );
-  return (
-    <svg className="h-4 w-5 shrink-0 overflow-visible" viewBox="-3.5 -2.5 7 5" aria-hidden="true">
-      {kind === "feed" && line(FUEL)}
-      {kind === "suction" && line(FUEL, "0.9 0.6")}
-      {kind === "refuel" && line(REFUEL)}
-      {kind === "scavenge" && line(SCAVENGE, "0.8 0.5")}
-      {kind === "vent" && line(VENT, "0.5 0.45")}
-      {kind === "pump" && (
-        <g transform="scale(1.3)">
-          <PumpGlyph state="operating" />
-        </g>
-      )}
-      {kind === "check" && <CheckValveGlyph x={0} y={0} angle={0} />}
-      {kind === "fueling-valve" && (
-        <g transform="translate(0 1) scale(1.3)">
-          <SolenoidValveGlyph open={false} />
-        </g>
-      )}
-      {kind === "jet-pump" && (
-        <g transform="scale(1.4)">
-          <JetPumpGlyph active />
-        </g>
-      )}
-      {kind === "filter" && (
-        <g transform="scale(1.4)">
-          <FilterGlyph clogged={false} />
-        </g>
-      )}
-      {kind === "tank" && <rect x="-2.6" y="-1.6" width="5.2" height="3.2" rx="0.3" fill={FUEL} fillOpacity="0.25" stroke={FUEL} strokeOpacity="0.6" strokeWidth="0.3" />}
-    </svg>
   );
 }

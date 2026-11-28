@@ -4,19 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { MAIN_PNEUMATIC_SYSTEM, PNEUMATIC_NODE } from "../simulation/pneumatic/main-network";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
-import type {
-  PneumaticColorMode,
-  ValveKind,
-} from "../simulation/pneumatic/types";
+import type { PneumaticColorMode } from "../simulation/pneumatic/types";
 import {
   colorScaleGradient,
   PRESSURE_COLOR_STOPS,
   TEMPERATURE_COLOR_STOPS,
 } from "../simulation/pneumatic/types";
 import {
-  PneumaticAccessoryLegendIcon,
   PneumaticNetworkLayer,
-  PneumaticSourceLegendIcon,
 } from "./pneumatic-network-layer";
 import { OverheatSensorsLayer } from "./overheat-sensors-layer";
 import { OverheadDuctLayer, PackMockupLayer, RamDoorsLayer } from "./pack-mockup-layer";
@@ -27,23 +22,17 @@ import { useSystemTab } from "./system-tab-context";
 import { LowerLobeLayer } from "./lower-lobe-layer";
 import {
   ApuGroundPanelPopover,
-  FIRE_LEGEND,
-  FireLegendIcon,
   FireProtectionLayer,
   FireProtectionUnderLayer,
 } from "./fire-protection-layer";
 import {
-  FUEL_LEGEND,
   FuelingPanelPopover,
-  FuelLegendIcon,
   FuelSystemLayer,
   FuelSystemUnderLayer,
   NgsIndicatorPopover,
 } from "./fuel-system-layer";
 import {
-  FUEL_TP5_LEGEND,
   FuelTp5Layer,
-  FuelTp5LegendIcon,
   FuelTp5UnderLayer,
   Tp5FuelingPanelPopover,
 } from "./fuel-tp5-layer";
@@ -52,9 +41,10 @@ import { useAircraftVariant } from "../simulation/aircraft/aircraft-variant";
 const ARTBOARD_WIDTH = 760;
 const ARTBOARD_HEIGHT = 580;
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 6;
-const BUTTON_ZOOM_STEP = 0.5;
-const WHEEL_ZOOM_STEP = 0.25;
+const MAX_ZOOM = 8;
+// Pasos multiplicativos: cada paso acerca lo mismo en proporción, sea a 100 % o a 1600 %
+const BUTTON_ZOOM_FACTOR = 1.5;
+const WHEEL_ZOOM_FACTOR = 1.2;
 const COLOR_SCALE_VALUES: Record<PneumaticColorMode, number[]> = {
   temperature: [0, 50, 100, 200, 300, 400],
   pressure: [0, 10, 20, 30, 40, 50],
@@ -75,15 +65,6 @@ const ECS_NGS_NODES: ReadonlySet<string> = new Set([
   PNEUMATIC_NODE.nitrogenGeneration,
   PNEUMATIC_NODE.ngsShutoffValve,
 ]);
-const MAIN_ACCESSORY_LEGEND: { kind: ValveKind; label: string }[] = [
-  { kind: "on-off", label: "SHUTOFF" },
-  { kind: "check-valve", label: "CHECK" },
-  { kind: "modulating", label: "MODULATING" },
-  { kind: "solenoid", label: "SOLENOID" },
-  { kind: "precooler", label: "PRECOOLER" },
-  { kind: "starter-turbine", label: "AIR STARTER" },
-];
-
 type ViewState = {
   scale: number;
   x: number;
@@ -142,6 +123,7 @@ export function PneumaticSchematic() {
   // The FUEL layer draws the fuel system of the airplane being shown
   const { variant } = useAircraftVariant();
   const tp5 = variant === "tp5";
+  /** El selector de color sólo tiene sentido con la red de aire dibujada. */
   const showAirLegend = showPneumatic || showEcs;
   const hiddenNetworkNodes = useMemo(
     () =>
@@ -170,9 +152,9 @@ export function PneumaticSchematic() {
   } | null>(null);
 
   const changeZoom = useCallback(
-    (amount: number, anchor?: { x: number; y: number }) => {
+    (factor: number, anchor?: { x: number; y: number }) => {
       setView((current) => {
-        const scale = clamp(current.scale + amount, MIN_ZOOM, MAX_ZOOM);
+        const scale = clamp(Math.round(current.scale * factor * 100) / 100, MIN_ZOOM, MAX_ZOOM);
         if (scale === current.scale) return current;
 
         const zoomAnchor = anchor ?? {
@@ -198,7 +180,7 @@ export function PneumaticSchematic() {
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
       const anchor = getSvgPoint(svg, event.clientX, event.clientY);
-      changeZoom(event.deltaY < 0 ? WHEEL_ZOOM_STEP : -WHEEL_ZOOM_STEP, anchor);
+      changeZoom(event.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR, anchor);
     };
 
     svg.addEventListener("wheel", handleWheel, { passive: false });
@@ -516,7 +498,7 @@ export function PneumaticSchematic() {
           <button
             className="size-7 shrink-0 cursor-pointer border-r border-sim-border bg-transparent text-sm hover:bg-sim-bg hover:text-sim-text-strong disabled:cursor-default disabled:opacity-30"
             type="button"
-            onClick={() => changeZoom(-BUTTON_ZOOM_STEP)}
+            onClick={() => changeZoom(1 / BUTTON_ZOOM_FACTOR)}
             disabled={view.scale === MIN_ZOOM}
             aria-label="Alejar"
           >
@@ -531,7 +513,7 @@ export function PneumaticSchematic() {
           <button
             className="size-7 shrink-0 cursor-pointer border-l border-sim-border bg-transparent text-sm hover:bg-sim-bg hover:text-sim-text-strong disabled:cursor-default disabled:opacity-30"
             type="button"
-            onClick={() => changeZoom(BUTTON_ZOOM_STEP)}
+            onClick={() => changeZoom(BUTTON_ZOOM_FACTOR)}
             disabled={view.scale === MAX_ZOOM}
             aria-label="Acercar"
           >
@@ -553,18 +535,10 @@ export function PneumaticSchematic() {
         </div>
       </div>
 
-      <div
-        // The legend outgrows the bar with the FIRE and FUEL entries: the wheel scrolls it sideways
-        onWheel={(event) => {
-          if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
-            event.currentTarget.scrollLeft += event.deltaY;
-          }
-        }}
-        className="absolute right-2.5 bottom-1.75 left-2.5 z-30 flex h-8 items-center overflow-x-auto border border-sim-border bg-sim-surface px-2 text-[7px] tracking-wider text-sim-text-muted whitespace-nowrap gap-x-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {/* Air colours and accessories: only with the air systems shown */}
-        {showAirLegend && (
-          <>
-          <div className="flex h-full shrink-0 items-center gap-1.5 border-r border-sim-border pr-2">
+      {/* Sin leyenda: sólo el selector de color de la red de aire y su escala */}
+      {showAirLegend && (
+        <div className="absolute bottom-1.75 left-2.5 z-30 flex h-8 items-center border border-sim-border bg-sim-surface px-2 text-[7px] tracking-wider text-sim-text-muted whitespace-nowrap">
+          <div className="flex h-full shrink-0 items-center gap-1.5">
             <span className="text-[6.5px] tracking-[0.16em]">COLOR</span>
             <div
               className="flex"
@@ -627,63 +601,8 @@ export function PneumaticSchematic() {
               {colorMode === "temperature" ? "temperatura" : "presión"}
             </span>
           </div>
-
-          <span className="flex shrink-0 items-center gap-0.5">
-            <PneumaticSourceLegendIcon colorMode={colorMode} />
-            <span>AIR SOURCE</span>
-          </span>
-
-          {MAIN_ACCESSORY_LEGEND.map((item) => (
-            <span key={item.kind} className="flex shrink-0 items-center gap-0.5">
-              <PneumaticAccessoryLegendIcon
-                kind={item.kind}
-                colorMode={colorMode}
-              />
-              <span>{item.label}</span>
-            </span>
-          ))}
-          </>
-        )}
-
-        {/* FIRE and FUEL draw their shutoff valves with the network symbol */}
-        {!showAirLegend && (
-          <span className="flex shrink-0 items-center gap-0.5">
-            <PneumaticAccessoryLegendIcon kind="on-off" colorMode={colorMode} />
-            <span>SHUTOFF</span>
-          </span>
-        )}
-
-        {showFire && (
-          <>
-            <span className="h-4 shrink-0 border-l border-sim-border" aria-hidden="true" />
-            {FIRE_LEGEND.map((item) => (
-              <span key={item.kind} className="flex shrink-0 items-center gap-0.5">
-                <FireLegendIcon kind={item.kind} />
-                <span>{item.label}</span>
-              </span>
-            ))}
-          </>
-        )}
-
-        {showFuel && (
-          <>
-            <span className="h-4 shrink-0 border-l border-sim-border" aria-hidden="true" />
-            {FUEL_LEGEND.filter((item) => !tp5 || (item.kind !== "scavenge" && item.kind !== "tank")).map((item) => (
-              <span key={item.kind} className="flex shrink-0 items-center gap-0.5">
-                <FuelLegendIcon kind={item.kind} />
-                <span>{item.kind === "jet-pump" && tp5 ? "WATER EJECTOR" : item.label}</span>
-              </span>
-            ))}
-            {tp5 &&
-              FUEL_TP5_LEGEND.map((item) => (
-                <span key={item.kind} className="flex shrink-0 items-center gap-0.5">
-                  <FuelTp5LegendIcon kind={item.kind} />
-                  <span>{item.label}</span>
-                </span>
-              ))}
-          </>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

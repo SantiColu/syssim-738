@@ -13,7 +13,7 @@ export const SYSTEM_TABS: { id: SystemTab; label: string }[] = [
 
 type SystemTabContextValue = {
   isActive: (tab: SystemTab) => boolean;
-  /** Tabs work as layers; the last active one cannot be switched off. */
+  /** Tabs work as layers; all of them can be off (only the airplane is drawn). */
   toggleTab: (tab: SystemTab) => void;
 };
 
@@ -30,7 +30,7 @@ export function SystemTabProvider({ children }: { children: React.ReactNode }) {
       const next = new Set(current);
       if (next.has(tab)) next.delete(tab);
       else next.add(tab);
-      return next.size > 0 ? next : current;
+      return next;
     });
 
   return (
