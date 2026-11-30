@@ -15,6 +15,7 @@ import {
 } from "./pneumatic-network-layer";
 import { OverheatSensorsLayer } from "./overheat-sensors-layer";
 import { OverheadDuctLayer, PackMockupLayer, RamDoorsLayer } from "./pack-mockup-layer";
+import { PressurizationLayer } from "./pressurization-layer";
 import { FlightDeckWindowsLayer } from "./flight-deck-windows-layer";
 import { WindshieldWipersLayer } from "./windshield-wipers-layer";
 import { AirDataProbesLayer } from "./air-data-probes-layer";
@@ -118,6 +119,7 @@ export function PneumaticSchematic() {
   const { isActive } = useSystemTab();
   const showPneumatic = isActive("pneumatic");
   const showEcs = isActive("ecs");
+  const showPress = isActive("press");
   const showFire = isActive("fire");
   const showFuel = isActive("fuel");
   // The FUEL layer draws the fuel system of the airplane being shown
@@ -434,6 +436,7 @@ export function PneumaticSchematic() {
             </>
           )}
           {showEcs && <PackMockupLayer />}
+          {showPress && <PressurizationLayer />}
           <use
             className="fill-none stroke-sim-text-muted [stroke-linecap:round] [stroke-linejoin:round] stroke-1 pointer-events-none"
             href="#boeing-737-800-outline"

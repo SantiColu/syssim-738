@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
-import { useOutflowValve } from "../../simulation/ecs/outflow-valve-store";
-import type { OutflowSwitch, PressurizationMode } from "../../simulation/ecs/outflow-valve";
+import { useOutflowValve } from "../../simulation/pressurization/outflow-valve-store";
+import type { OutflowSwitch, PressurizationMode } from "../../simulation/pressurization/outflow-valve";
 import {
   Screw,
   Placard,
