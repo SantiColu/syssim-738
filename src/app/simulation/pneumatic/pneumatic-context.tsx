@@ -31,7 +31,12 @@ import type {
   PneumaticSolution,
 } from "./types";
 import { INITIAL_PACK_TRIP_SENSORS, isPackTripped } from "../ecs/pack-trip";
-import { INITIAL_DUCT_OVERHEAT } from "../ecs/zone-temp";
+import {
+  INITIAL_DUCT_OVERHEAT,
+  INITIAL_ZONE_TEMP_ANGLES,
+  ZONE_TEMP_MAX_ANGLE,
+  ZONE_TEMP_MIN_ANGLE,
+} from "../ecs/zone-temp";
 import { useFire } from "../fire/fire-context";
 import { useActiveFuel } from "../fuel/active-fuel";
 import { useFuel } from "../fuel/fuel-context";
@@ -81,6 +86,9 @@ export interface PneumaticContextValue {
   setTrimAir: (on: boolean) => void;
   trimValves: Record<TrimZone, boolean>;
   toggleTrimValve: (zone: TrimZone) => void;
+  /** Zone temperature selector angle per zone; at OFF it closes its trim air valve. */
+  zoneTempAngles: Record<TrimZone, number>;
+  adjustZoneTemp: (zone: TrimZone, delta: number) => void;
   /** Duct overheat per zone: closes its trim air valve and lights ZONE TEMP. */
   ductOverheat: Record<TrimZone, boolean>;
   toggleDuctOverheat: (zone: TrimZone) => void;
@@ -315,6 +323,12 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
   const resetDuctOverheat = () => setDuctOverheat(INITIAL_DUCT_OVERHEAT);
   const toggleTrimValve = (zone: TrimZone) =>
     setTrimValves((valves) => ({ ...valves, [zone]: !valves[zone] }));
+  const [zoneTempAngles, setZoneTempAngles] = useState(INITIAL_ZONE_TEMP_ANGLES);
+  const adjustZoneTemp = (zone: TrimZone, delta: number) =>
+    setZoneTempAngles((angles) => ({
+      ...angles,
+      [zone]: Math.max(ZONE_TEMP_MIN_ANGLE, Math.min(ZONE_TEMP_MAX_ANGLE, angles[zone] + delta)),
+    }));
 
   const setWingAntiIce = useCallback(
     (on: boolean) => {
@@ -532,6 +546,8 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
       setTrimAir,
       trimValves,
       toggleTrimValve,
+      zoneTempAngles,
+      adjustZoneTemp,
       ductOverheat,
       toggleDuctOverheat,
       resetDuctOverheat,
@@ -613,6 +629,7 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
       isRightPackTripOff,
       manualValves,
       trimValves,
+      zoneTempAngles,
       ductOverheat,
       windowOverheat,
       windowHeatTest,
@@ -663,6 +680,8 @@ const fallbackValue: PneumaticContextValue = {
   setTrimAir: () => {},
   trimValves: INITIAL_TRIM_VALVES,
   toggleTrimValve: () => {},
+  zoneTempAngles: INITIAL_ZONE_TEMP_ANGLES,
+  adjustZoneTemp: () => {},
   ductOverheat: INITIAL_DUCT_OVERHEAT,
   toggleDuctOverheat: () => {},
   resetDuctOverheat: () => {},

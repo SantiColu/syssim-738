@@ -653,10 +653,10 @@ export const AIR_TEMP_POSITIONS = [
 
 export function TemperaturePanel() {
   const [sourceIndex, setSourceIndex] = useState(3); // Default to PASS CAB FWD (0°)
-  const [zoneAngles, setZoneAngles] = useState<[number, number, number]>([
-    0, 0, 0,
-  ]); // [CONT CAB, FWD CAB, AFT CAB]
-  const { switches, setTrimAir, ductOverheat } = usePneumatic();
+  const { switches, setTrimAir, ductOverheat, zoneTempAngles, adjustZoneTemp } = usePneumatic();
+  // [CONT CAB, FWD CAB, AFT CAB]: la posición vive en el contexto porque en
+  // OFF cierra la trim air modulating valve de su zona
+  const zoneAngles = DUCT_OVERHEAT_SENSORS.map(({ zone }) => zoneTempAngles[zone]);
   const trimAir = switches.trimAir ? "ON" : "OFF";
 
   const handleSourceStep = (dir: number) => {
@@ -665,13 +665,6 @@ export function TemperaturePanel() {
     );
   };
 
-  const handleZoneDelta = (index: number, delta: number) => {
-    setZoneAngles((prev) => {
-      const next = [...prev] as [number, number, number];
-      next[index] = Math.max(-140, Math.min(120, next[index] + delta));
-      return next;
-    });
-  };
 
   // Compute realistic gauge temperature based on selected source and zone angles
   let gaugeTemp = 24;
@@ -803,7 +796,7 @@ export function TemperaturePanel() {
             </b>
             <TemperatureSelector
               angle={zoneAngles[index]}
-              onWheelDelta={(delta) => handleZoneDelta(index, delta)}
+              onWheelDelta={(delta) => adjustZoneTemp(zone, delta)}
             />
           </div>
         ))}

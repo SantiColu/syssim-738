@@ -16,7 +16,7 @@ import { FrontOverlay } from "./pressure-front";
 import { recircFansRunning } from "../simulation/ecs/recirc-fans";
 import { useRamDoor } from "../simulation/ecs/ram-door-store";
 import { PACK_TRIP_SENSORS, PACK_TRIP_STAGES, type PackTripStage } from "../simulation/ecs/pack-trip";
-import { DUCT_OVERHEAT_SENSORS, isTrimValveOpen } from "../simulation/ecs/zone-temp";
+import { DUCT_OVERHEAT_SENSORS, isTrimValveOpen, isZoneTempOff } from "../simulation/ecs/zone-temp";
 import { useFlightPhase } from "../simulation/flight/flight-phase-store";
 import type { TrimZone } from "../simulation/pneumatic/runtime-state";
 import { getTemperatureColor } from "../simulation/pneumatic/types";
@@ -1611,10 +1611,14 @@ const TRIM_ZONES: { zone: TrimZone; label: string }[] = [
 function TrimAir() {
   const left = usePackSupply("L");
   const right = usePackSupply("R");
-  const { switches, trimValves: selected, toggleTrimValve, ductOverheat } = usePneumatic();
-  // A duct overheat closes its zone's valve whatever its selection
+  const { switches, trimValves: selected, toggleTrimValve, ductOverheat, zoneTempAngles } = usePneumatic();
+  const selectorOff = Object.fromEntries(
+    TRIM_ZONES.map(({ zone }) => [zone, isZoneTempOff(zoneTempAngles[zone])]),
+  ) as Record<TrimZone, boolean>;
+  // A duct overheat or its zone temperature selector at OFF closes the zone's
+  // valve whatever its selection
   const trimValves = Object.fromEntries(
-    TRIM_ZONES.map(({ zone }) => [zone, isTrimValveOpen(selected[zone], ductOverheat[zone])]),
+    TRIM_ZONES.map(({ zone }) => [zone, isTrimValveOpen(selected[zone], ductOverheat[zone], selectorOff[zone])]),
   ) as Record<TrimZone, boolean>;
   const supplyOff = left.packOff && right.packOff;
   // The TRIM AIR switch drives the pressure regulator and shutoff valve.
@@ -1694,7 +1698,7 @@ function TrimAir() {
           angle={90}
           open={trimValves[zone]}
           onToggle={() => toggleTrimValve(zone)}
-          title={`Trim air modulating valve · ${label}${ductOverheat[zone] ? " · CERRADA POR SOBRETEMPERATURA DE DUCTO" : ""}`}
+          title={`Trim air modulating valve · ${label}${ductOverheat[zone] ? " · CERRADA POR SOBRETEMPERATURA DE DUCTO" : ""}${selectorOff[zone] ? " · SELECTOR DE TEMPERATURA EN OFF" : ""}`}
         />
       ))}
     </g>

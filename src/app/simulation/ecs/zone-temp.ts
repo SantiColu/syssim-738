@@ -24,7 +24,27 @@ export const INITIAL_DUCT_OVERHEAT: Record<TrimZone, boolean> = {
   aftCab: false,
 };
 
-/** A zone's trim air modulating valve opens only if selected open and its duct is not overheated. */
-export function isTrimValveOpen(selectedOpen: boolean, ductOverheat: boolean): boolean {
-  return selectedOpen && !ductOverheat;
+/** Zone temperature selector travel (deg): OFF at the CCW stop, AUTO at 0. */
+export const ZONE_TEMP_MIN_ANGLE = -140;
+export const ZONE_TEMP_MAX_ANGLE = 120;
+/** Por debajo de este ángulo el selector está en el detent OFF. */
+const ZONE_TEMP_OFF_ANGLE = -130;
+
+export const INITIAL_ZONE_TEMP_ANGLES: Record<TrimZone, number> = {
+  flightDeck: 0,
+  fwdCab: 0,
+  aftCab: 0,
+};
+
+export function isZoneTempOff(angle: number): boolean {
+  return angle <= ZONE_TEMP_OFF_ANGLE;
+}
+
+/**
+ * A zone's trim air modulating valve opens only if selected open, its duct is
+ * not overheated and its zone temperature selector is not OFF (FCOM 2.30:
+ * "OFF – closes the associated trim air modulating valve").
+ */
+export function isTrimValveOpen(selectedOpen: boolean, ductOverheat: boolean, selectorOff = false): boolean {
+  return selectedOpen && !ductOverheat && !selectorOff;
 }
