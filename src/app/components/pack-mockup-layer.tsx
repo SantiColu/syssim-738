@@ -20,7 +20,7 @@ import { DUCT_OVERHEAT_SENSORS, isTrimValveOpen, isZoneTempOff } from "../simula
 import { useFlightPhase } from "../simulation/flight/flight-phase-store";
 import type { TrimZone } from "../simulation/pneumatic/runtime-state";
 import { getTemperatureColor } from "../simulation/pneumatic/types";
-import { AC_DIST_BAY_Y, AFT_PRESSURE_BULKHEAD_Y, AFT_CARGO_Y } from "./lower-lobe-layer";
+import { AC_DIST_BAY_Y, AFT_PRESSURE_BULKHEAD_Y, AFT_CARGO_Y, FWD_CARGO_BAY_Y } from "./lower-lobe-layer";
 import { ProbeGlyph } from "./overheat-sensors-layer";
 
 // Mockup-only ground conditioned air connection, shared by the pack layer
@@ -42,6 +42,28 @@ export function useGroundCart() {
     groundCartListeners.forEach((listener) => listener());
   };
   return [connected, toggle] as const;
+}
+
+// Mockup-only overboard exhaust valve, opened and closed by hand until the
+// cabin differential pressure is modelled. Starts open: the airplane starts
+// on the ground.
+let overboardExhaustOpen = true;
+const overboardExhaustListeners = new Set<() => void>();
+const subscribeOverboardExhaust = (listener: () => void) => {
+  overboardExhaustListeners.add(listener);
+  return () => overboardExhaustListeners.delete(listener);
+};
+function useOverboardExhaustValve() {
+  const open = useSyncExternalStore(
+    subscribeOverboardExhaust,
+    () => overboardExhaustOpen,
+    () => true,
+  );
+  const toggle = () => {
+    overboardExhaustOpen = !overboardExhaustOpen;
+    overboardExhaustListeners.forEach((listener) => listener());
+  };
+  return [open, toggle] as const;
 }
 
 // Mockup-only flight deck outlets the crew opens and closes by hand. Closing
@@ -1808,8 +1830,68 @@ export function PackMockupLayer() {
         inactive={manifoldOff}
       />
       <TrimAirJoins />
+      <OverboardExhaustValve />
       {/* Over the overhead ducts, which are drawn under everything */}
       <DuctOverheatSensors />
+    </g>
+  );
+}
+
+// Overboard exhaust valve (FCOM 2.40.3-4): exhaust port on the belly, left of
+// the keel (aft looking forward), at the aft end of the E/E bay just forward
+// of the forward cargo compartment.
+// Straddles the compartment line, clear of the first row of ceiling outlets.
+const OVERBOARD_EXHAUST = { x: 375, y: FWD_CARGO_BAY_Y.fwd - 0.8 };
+
+/**
+ * Overboard exhaust valve: skin-mounted oval port with its door. Open, the
+ * E & E bay cooling air goes overboard; closed, it is diffused to the forward
+ * cargo compartment lining. Manual for now (in the airplane it opens on the
+ * ground and in flight below ~2 psi of differential pressure, or with a PACK
+ * in HIGH and the R recirc fan off for smoke removal).
+ */
+function OverboardExhaustValve() {
+  const [open, toggle] = useOverboardExhaustValve();
+  const title = `Overboard exhaust valve · ${open ? "ABIERTA: aire de enfriamiento del E & E a la borda" : "CERRADA: aire del E & E difundido al lining del FWD CARGO"}`;
+  return (
+    <g
+      transform={`translate(${OVERBOARD_EXHAUST.x} ${OVERBOARD_EXHAUST.y})`}
+      className="cursor-pointer select-none focus:outline-none"
+      role="button"
+      tabIndex={0}
+      aria-pressed={open}
+      aria-label={`${title}. Clic para alternar.`}
+      data-interactive="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggle();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggle();
+        }
+      }}
+    >
+      <title>{`${title} (clic para ${open ? "cerrar" : "abrir"})`}</title>
+      {/* Oval port, long fore and aft like the skin cutout */}
+      <ellipse rx="1.1" ry="1.5" className="fill-sim-surface stroke-white" strokeWidth="0.45" />
+      {/* Door hinged on its forward edge, swinging outboard as it opens */}
+      <line
+        x1="0"
+        y1="-1.05"
+        x2="0"
+        y2="1.05"
+        className={open ? "stroke-white" : "stroke-zinc-400"}
+        strokeWidth="0.45"
+        strokeLinecap="round"
+        style={{
+          transform: open ? "rotate(35deg)" : "rotate(0deg)",
+          transformOrigin: "0 -1.05px",
+          transition: "transform 0.25s ease-in-out",
+        }}
+      />
     </g>
   );
 }
