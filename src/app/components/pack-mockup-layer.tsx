@@ -9,12 +9,13 @@
 import { type ReactNode, useId, useSyncExternalStore } from "react";
 import { PNEUMATIC_NODE } from "../simulation/pneumatic/main-network";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
-import { LINE, VALVE_SCALE } from "./plan-view-style";
+import { LINE, VALVE_SCALE, modulatingVaneAngle } from "./plan-view-style";
 import { FlowDashes } from "./plan-view-glyphs";
 import { useLineFront } from "./line-front";
 import { FrontOverlay } from "./pressure-front";
 import { recircFansRunning } from "../simulation/ecs/recirc-fans";
 import { useRamDoor } from "../simulation/ecs/ram-door-store";
+import { PACK_VALVE_OPENING } from "../simulation/ecs/pack-flow";
 import { PACK_TRIP_SENSORS, PACK_TRIP_STAGES, type PackTripStage } from "../simulation/ecs/pack-trip";
 import { DUCT_OVERHEAT_SENSORS, isTrimValveOpen, isZoneTempOff } from "../simulation/ecs/zone-temp";
 import { useFlightPhase } from "../simulation/flight/flight-phase-store";
@@ -198,21 +199,23 @@ const MIX: P = [CENTERLINE_X, 185.3];
 
 // Pack supply lane, up from the pack valve (rPackValve in the network, before
 // PACKS_OFFSET_Y); outboard of the ACM so the ram exhaust drops straight aft.
+// Up from the manifold: pack valve, ozone converter, trim air tap and TCV tee.
 const SUPPLY_X = 398;
-const PACK_VALVE_Y = 241;
-// Ram air exhaust louvers beside the pack valve, centered on it, between the
-// trim air tap ahead and the crossfeed behind
-const RAM_EXHAUST = { y: PACK_VALVE_Y, length: 4.2 };
+const PACK_VALVE_Y = 243;
+const OZONE_CONVERTER = { y: 238.9, length: 2.9 };
+// Ram air exhaust louvers beside the supply lane, between the trim air tap
+// ahead and the crossfeed behind
+const RAM_EXHAUST = { y: 241, length: 4.2 };
 
 // Pack supply → HX1, hot TCV bypass to the turbine outlet, turbine → mix manifold
 const BLEED_IN: P[] = [[SUPPLY_X, PACK_VALVE_Y], [SUPPLY_X, HX1_Y + 1.2], [HX_PORT_X, HX1_Y + 1.2]];
-const TCV_TEE_Y = 234.3;
+const TCV_TEE_Y = 233.2;
 // The TCV bypass joins the pack discharge forward of the condenser
 const TCV_JOIN_Y = 202.9;
 const TCV_BYPASS: P[] = [[SUPPLY_X, TCV_TEE_Y], [TCV_LANE_X, TCV_TEE_Y], [TCV_LANE_X, TCV_JOIN_Y], [SHAFT_X, TCV_JOIN_Y]];
 // Trim air supply: tapped off each pack supply downstream of the pack valve,
 // through a check valve, joining the other side on the airplane centerline.
-const TRIM_TAP_Y = 236.5;
+const TRIM_TAP_Y = 235.7;
 const TRIM_CHECK_X = 385.5;
 // Split at the check valve: the centerline side also holds the other pack's
 // trim air pressure.
@@ -544,6 +547,7 @@ function ModulatingValve({
   y,
   angle = 0,
   open = true,
+  opening,
   onToggle,
   title,
 }: {
@@ -551,6 +555,8 @@ function ModulatingValve({
   y: number;
   angle?: number;
   open?: boolean;
+  /** How far open (0–1); the vane turns toward the duct axis. */
+  opening?: number;
   /** Makes the valve clickable, like the network's manual valves. */
   onToggle?: () => void;
   title: string;
@@ -612,12 +618,40 @@ function ModulatingValve({
         strokeWidth="0.85"
         strokeLinecap="round"
         style={{
-          transform: open ? "rotate(35deg)" : "rotate(90deg)",
+          transform: `rotate(${modulatingVaneAngle(open, opening)}deg)`,
           transformOrigin: "0 0",
           transition: "transform 0.25s ease-in-out",
         }}
       />
       <circle r="0.5" className="fill-sim-surface stroke-white" strokeWidth="0.4" />
+    </g>
+  );
+}
+
+/**
+ * Ozone converter: catalytic canister in line on the pack supply, upstream of
+ * the trim air tap. Drawn along a vertical duct, centred on (x, y).
+ */
+function OzoneConverter({ x, y, length, temp, inactive }: { x: number; y: number; length: number; temp: number; inactive: boolean }) {
+  const half = length / 2;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <title>{`Ozone converter (convertidor catalítico de ozono)${inactive ? " · sin flujo" : ""}`}</title>
+      <rect x="-1.05" y={-half} width="2.1" height={length} rx="0.45" className="fill-sim-surface stroke-white" strokeWidth="0.4" />
+      {/* Catalyst core: honeycomb cells, coloured with the bleed air flowing through */}
+      {[-0.55, 0, 0.55].map((dy) => (
+        <line
+          key={dy}
+          x1="-0.6"
+          y1={dy}
+          x2="0.6"
+          y2={dy}
+          stroke={inactive ? undefined : getTemperatureColor(temp)}
+          className={inactive ? "stroke-zinc-500" : undefined}
+          strokeWidth="0.28"
+          strokeLinecap="round"
+        />
+      ))}
     </g>
   );
 }
@@ -857,15 +891,18 @@ function usePackSupply(side: "L" | "R") {
   const { solution, runtimeState } = usePneumatic();
   const packValveId = side === "R" ? PNEUMATIC_NODE.rPackValve : PNEUMATIC_NODE.lPackValve;
   const supply = solution.nodes[packValveId];
-  const packValveOpen = runtimeState.accessories[packValveId]?.open ?? false;
+  const packValve = runtimeState.accessories[packValveId];
+  const packValveOpen = packValve?.open ?? false;
+  const packValveOpening = packValve?.opening;
+  const highFlow = packValveOpen && (packValveOpening ?? 0) >= PACK_VALVE_OPENING.HIGH;
   const packOff = !packValveOpen || !supply?.energized || supply.pressurePsi <= 0;
-  return { packValveOpen, packOff, bleedTemp: supply?.temperatureC ?? T.bleed };
+  return { packValveOpen, packValveOpening, highFlow, packOff, bleedTemp: supply?.temperatureC ?? T.bleed };
 }
 
 /** Right pack, in network coordinates. The left pack is its mirror image. */
 function RightPack({ side }: { side: "L" | "R" }) {
   const [doorOpen] = useRamDoor(side);
-  const { packValveOpen, packOff, bleedTemp } = usePackSupply(side);
+  const { packValveOpen, packValveOpening, highFlow, packOff, bleedTemp } = usePackSupply(side);
   const otherPack = usePackSupply(side === "L" ? "R" : "L");
   const { manifoldOff, mixTemp } = useMixManifoldSupply();
   const ramOff = packOff || !doorOpen;
@@ -1011,8 +1048,16 @@ function RightPack({ side }: { side: "L" | "R" }) {
         angle={90}
         title="Standby pack temperature control valve"
       />
-      {/* Pack valve: the only pneumatic element shown in the ECS view */}
-      <ShutoffValve x={SUPPLY_X} y={PACK_VALVE_Y} open={packValveOpen} name="Pack valve" />
+      <OzoneConverter x={SUPPLY_X} y={OZONE_CONVERTER.y} length={OZONE_CONVERTER.length} temp={bleedTemp} inactive={packOff} />
+      {/* Pack valve (flow control and shutoff): modulates to normal or high flow */}
+      <ModulatingValve
+        x={SUPPLY_X}
+        y={PACK_VALVE_Y}
+        angle={90}
+        open={packValveOpen}
+        opening={packValveOpening}
+        title={`Pack valve ${side} · ${packValveOpen ? (highFlow ? "HIGH FLOW" : "NORMAL FLOW") : "CERRADA"}`}
+      />
     </g>
   );
 }

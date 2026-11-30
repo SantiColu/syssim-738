@@ -38,6 +38,7 @@ import {
   ZONE_TEMP_MIN_ANGLE,
 } from "../ecs/zone-temp";
 import { useFire } from "../fire/fire-context";
+import { useFlightPhase } from "../flight/flight-phase-store";
 import { useActiveFuel } from "../fuel/active-fuel";
 import { useFuel } from "../fuel/fuel-context";
 import { useFuelTp5 } from "../fuel-tp5/fuel-tp5-context";
@@ -447,6 +448,12 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
     [fireEng1, fireEng2, fireApu],
   );
 
+  // Pack airflow control depends on air/ground and flaps (FCOM 2.31.2)
+  const { info: flightInfo } = useFlightPhase();
+  const onGround = flightInfo.onGround;
+  const flapsExtended = flightInfo.flapsExtended;
+  const packFlowFlight = useMemo(() => ({ onGround, flapsExtended }), [onGround, flapsExtended]);
+
   const runtimeState = useMemo(
     () =>
       computeRuntimeState(
@@ -457,8 +464,9 @@ export function PneumaticProvider({ children }: { children: React.ReactNode }) {
         packTripSensors,
         fireShutoff,
         ngsOperating,
+        packFlowFlight,
       ),
-    [switches, sourcesState, manualValves, bleedTripSensors, packTripSensors, fireShutoff, ngsOperating],
+    [switches, sourcesState, manualValves, bleedTripSensors, packTripSensors, fireShutoff, ngsOperating, packFlowFlight],
   );
 
   const solution = useMemo(

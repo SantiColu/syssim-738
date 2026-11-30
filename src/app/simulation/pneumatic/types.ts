@@ -92,7 +92,8 @@ export type PneumaticLayout = {
 
 export type PneumaticRuntimeState = {
   sources: Partial<Record<string, { enabled: boolean } & MediumState>>;
-  accessories: Partial<Record<string, { open: boolean }>>;
+  /** `opening` (0–1): how far an open modulating valve is driven, for display. */
+  accessories: Partial<Record<string, { open: boolean; opening?: number }>>;
 };
 
 export type SolvedNodeState = MediumState & {

@@ -19,3 +19,15 @@ export const LINE: Record<LineTier, { core: number; casing: number }> = {
 
 /** Escala de los símbolos de válvula, común a todas las capas. */
 export const VALVE_SCALE = 0.525;
+
+
+/**
+ * Vane angle of a modulating valve (deg from the duct axis): across the duct
+ * when closed, along it when fully open. Without an opening it shows the
+ * usual partly open vane.
+ */
+export function modulatingVaneAngle(open: boolean, opening?: number): number {
+  if (!open) return 90;
+  if (opening === undefined) return 35;
+  return Math.round(90 * (1 - Math.max(0, Math.min(1, opening))));
+}

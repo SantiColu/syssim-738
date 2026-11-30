@@ -22,9 +22,9 @@ function legacyLine(id: string, points: LegacyTuple[]): LegacyPneumaticLine {
 const legacyMainSchematic: LegacyPneumaticLine[] = [
   legacyLine("legacy-01", [
     [362, 261],
-    [362, 271, "on-off"],
-    [362, 275],
-    [362, 278.5],
+    [362, 273, "modulating"],
+    [362, 276.6],
+    [362, 279.3],
     [362, 297.5],
     [362, 400],
     [362, 435],
@@ -57,31 +57,31 @@ const legacyMainSchematic: LegacyPneumaticLine[] = [
     [381, 518],
   ]),
   legacyLine("legacy-04", [
-    [362, 275],
-    [372, 275, "on-off"],
-    [382, 275],
-    [398, 275],
+    [362, 276.6],
+    [372, 276.6, "on-off"],
+    [382, 276.6],
+    [398, 276.6],
   ]),
   legacyLine("legacy-05", [
-    [382, 275],
-    [382, 278],
-    [387, 278, "check-valve-reverse"],
-    [392, 278]
+    [382, 276.6],
+    [382, 278.8],
+    [387, 278.8, "check-valve-reverse"],
+    [392, 278.8]
   ]),
   legacyLine("legacy-06", [
-    [398, 275],
-    [398, 271, "on-off"],
+    [398, 276.6],
+    [398, 273, "modulating"],
     [398, 261],
   ]),
   legacyLine("legacy-07", [
-    [398, 275],
-    [398, 278.5],
+    [398, 276.6],
+    [398, 279.3],
     [398, 286.5],
     [380, 286.5],
   ]),
   legacyLine("legacy-08", [
-    [362, 278.5],
-    [351, 278.5],
+    [362, 279.3],
+    [351, 279.3],
     [351, 268],
     [351, 253],
     [344, 253],
@@ -137,8 +137,8 @@ const legacyMainSchematic: LegacyPneumaticLine[] = [
     [268, 282],
   ]),
   legacyLine("legacy-21", [
-    [398, 278.5],
-    [409, 278.5],
+    [398, 279.3],
+    [409, 279.3],
     [409, 268],
     [409, 253],
     [416, 253],
@@ -210,12 +210,13 @@ const NODE_POINTS = {
   eng2NinthStage: { x: 453, y: 253 },
   eng2FanAir: { x: 434, y: 212 },
   apu: { x: 381, y: 518 },
-  groundAir: { x: 392, y: 278 },
+  groundAir: { x: 392, y: 278.8 },
 
   // Switch-driven valves
-  lPackValve: { x: 362, y: 271 },
-  rPackValve: { x: 398, y: 271 },
-  isolationValve: { x: 372, y: 275 },
+  // Pack valves: flow control and shutoff valves, modulating to normal or high flow
+  lPackValve: { x: 362, y: 273 },
+  rPackValve: { x: 398, y: 273 },
+  isolationValve: { x: 372, y: 276.6 },
   eng1BleedValve: { x: 329, y: 253 },
   eng2BleedValve: { x: 431, y: 253 },
   apuBleedValve: { x: 372.3, y: 496 },
@@ -234,7 +235,7 @@ const NODE_POINTS = {
   eng2HighStageValve: { x: 446, y: 253 },
 
   // Check valves and precoolers
-  groundAirCheckValve: { x: 387, y: 278 },
+  groundAirCheckValve: { x: 387, y: 278.8 },
   apuCheckValve: { x: 368.7, y: 475 },
   eng1FifthStageCheckValve: { x: 314, y: 236 },
   eng2FifthStageCheckValve: { x: 446, y: 236 },
@@ -242,8 +243,8 @@ const NODE_POINTS = {
   eng2Precooler: { x: 423, y: 253 },
 
   // Junctions
-  leftManifold: { x: 362, y: 275 },
-  rightManifold: { x: 398, y: 275 },
+  leftManifold: { x: 362, y: 276.6 },
+  rightManifold: { x: 398, y: 276.6 },
   eng1StageJunction: { x: 320, y: 253 },
   eng1CowlJunction: { x: 320, y: 245 },
   eng2StageJunction: { x: 440, y: 253 },

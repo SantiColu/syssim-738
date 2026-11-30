@@ -17,7 +17,7 @@ import {
   usePneumatic,
   INTERACTIVE_MANUAL_VALVES,
 } from "../simulation/pneumatic/pneumatic-context";
-import { LINE, VALVE_SCALE } from "./plan-view-style";
+import { LINE, VALVE_SCALE, modulatingVaneAngle } from "./plan-view-style";
 import { FlowDashes } from "./plan-view-glyphs";
 import { computeLinkFlows } from "../simulation/pneumatic/link-flow";
 import { useCallback, useMemo } from "react";
@@ -80,6 +80,7 @@ function ValveNode({
   solved,
   angle,
   isOpen,
+  opening,
   colorMode,
   showTitle = true,
   isInteractive = false,
@@ -91,6 +92,8 @@ function ValveNode({
   solved: SolvedNodeState;
   angle: number;
   isOpen: boolean;
+  /** Modulating valves: how far open (0–1); the vane turns toward the duct axis. */
+  opening?: number;
   colorMode: PneumaticColorMode;
   showTitle?: boolean;
   isInteractive?: boolean;
@@ -167,7 +170,7 @@ function ValveNode({
                 : valveKind === "starter-turbine"
                   ? `Turbina de arranque (Air Starter Turbine) · ${solved.pressurePsi} PSI · ${solved.temperatureC} °C`
                   : valveKind === "modulating"
-                    ? `Válvula moduladora / reguladora · ${solved.pressurePsi} PSI · ${solved.temperatureC} °C`
+                    ? `Válvula moduladora / reguladora · ${isOpen ? (opening === undefined ? "Abierta" : `Abierta ${Math.round(opening * 100)} %`) : "Cerrada"} · ${solved.pressurePsi} PSI · ${solved.temperatureC} °C`
                     : valveKind === "solenoid"
                       ? `Válvula con solenoide (Solenoid Valve) · ${solved.pressurePsi} PSI · ${solved.temperatureC} °C`
                       : `Válvula ON/OFF · ${isOpen ? "Abierta" : "Cerrada"} · ${solved.pressurePsi} PSI · ${solved.temperatureC} °C`}
@@ -282,7 +285,7 @@ function ValveNode({
               strokeWidth="0.85"
               strokeLinecap="round"
               style={{
-                transform: isOpen ? "rotate(35deg)" : "rotate(90deg)",
+                transform: `rotate(${modulatingVaneAngle(isOpen, opening)}deg)`,
                 transformOrigin: "0 0",
                 transition: "transform 0.25s ease-in-out",
               }}
@@ -767,6 +770,7 @@ export function PneumaticNetworkLayer({
           const isOpen =
             runtimeState?.accessories[node.id]?.open ??
             node.accessory.normallyOpen;
+          const opening = runtimeState?.accessories[node.id]?.opening;
           const isInteractive = Boolean(INTERACTIVE_MANUAL_VALVES[node.id]);
           const interactiveLabel = INTERACTIVE_MANUAL_VALVES[node.id];
 
@@ -778,6 +782,7 @@ export function PneumaticNetworkLayer({
               solved={solved}
               angle={angle}
               isOpen={isOpen}
+              opening={opening}
               colorMode={colorMode}
               isInteractive={isInteractive}
               interactiveLabel={interactiveLabel}

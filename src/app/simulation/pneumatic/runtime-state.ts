@@ -1,6 +1,7 @@
 import { MAIN_PNEUMATIC_SYSTEM, PNEUMATIC_NODE } from "./main-network";
 import type { PneumaticRuntimeState } from "./types";
 import { isPackTripped } from "../ecs/pack-trip";
+import { PACK_VALVE_OPENING, packFlow, type PackFlow } from "../ecs/pack-flow";
 
 export type PackPosition = "OFF" | "AUTO" | "HIGH";
 export type IsoValvePosition = "CLOSE" | "AUTO" | "OPEN";
@@ -104,6 +105,14 @@ export interface FireSwitchShutoff {
   apu: boolean;
 }
 
+/** Air/ground and flap state the pack airflow control depends on. */
+export interface PackFlowFlightState {
+  onGround: boolean;
+  flapsExtended: boolean;
+}
+
+const GROUND: PackFlowFlightState = { onGround: true, flapsExtended: false };
+
 export function computeRuntimeState(
   switches: PneumaticSwitchesState,
   sourcesState: PneumaticSourcesState,
@@ -113,6 +122,7 @@ export function computeRuntimeState(
   fireShutoff?: FireSwitchShutoff,
   /** El NGS está funcionando (lo decide el sistema de combustible, FCOM 12.20.1). */
   ngsOperating = false,
+  flight: PackFlowFlightState = GROUND,
 ): PneumaticRuntimeState {
   // Isolation valve logic per Boeing FCOM 2.10.2 & 2.20.2:
   // - CLOSE: closes isolation valve
@@ -148,6 +158,27 @@ export function computeRuntimeState(
   // Pack overheat (FCOM 2.30): the pack valve closes until TRIP RESET.
   const isLeftPackTripped = isPackTripped(packTripSensors, "L");
   const isRightPackTripped = isPackTripped(packTripSensors, "R");
+
+  // Pack valves regulate to normal or high flow (FCOM 2.31.2)
+  const lPackValveOpen = switches.lPack !== "OFF" && !isLeftPackTripped;
+  const rPackValveOpen = switches.rPack !== "OFF" && !isRightPackTripped;
+  const apuOnlyBleed = !switches.eng1Bleed && !switches.eng2Bleed && switches.apuBleed;
+  const lPackFlow = packFlow({
+    switchPosition: switches.lPack,
+    valveOpen: lPackValveOpen,
+    otherPackOperating: rPackValveOpen,
+    apuOnlyBleed,
+    ...flight,
+  });
+  const rPackFlow = packFlow({
+    switchPosition: switches.rPack,
+    valveOpen: rPackValveOpen,
+    otherPackOperating: lPackValveOpen,
+    apuOnlyBleed,
+    ...flight,
+  });
+  const packValveState = (flow: PackFlow) =>
+    flow === "OFF" ? { open: false } : { open: true, opening: PACK_VALVE_OPENING[flow] };
 
   // Configure pneumatic sources based on simulation engine/APU/GND air status
   const sources: PneumaticRuntimeState["sources"] = {
@@ -201,9 +232,9 @@ export function computeRuntimeState(
   // trip; pack valves close on a pack trip.
   const accessories: PneumaticRuntimeState["accessories"] = {
     ...MAIN_PNEUMATIC_SYSTEM.initialState.accessories,
-    [PNEUMATIC_NODE.lPackValve]: { open: switches.lPack !== "OFF" && !isLeftPackTripped },
+    [PNEUMATIC_NODE.lPackValve]: packValveState(lPackFlow),
     [PNEUMATIC_NODE.isolationValve]: { open: isIsoOpen },
-    [PNEUMATIC_NODE.rPackValve]: { open: switches.rPack !== "OFF" && !isRightPackTripped },
+    [PNEUMATIC_NODE.rPackValve]: packValveState(rPackFlow),
     [PNEUMATIC_NODE.eng1BleedValve]: {
       open: switches.eng1Bleed && !isLeftBleedTripped && !fireShutoff?.eng1,
     },
