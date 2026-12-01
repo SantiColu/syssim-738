@@ -156,7 +156,8 @@ const EJECTOR_OUTLET: P[] = [L(S_EJECTOR + EJECTOR_HALF_S, C_EJECTOR), EJECTOR_O
 // Línea al motor: del extremo exterior del colector, por detrás del larguero delantero, a la válvula de corte
 const S_SPAR_VALVE = 5.3;
 const S_DEFUEL = 3.9;
-const FEED_DC = 0.5;
+// Separada de la troncal de carga para que la válvula de descarga en tierra entre holgada entre las dos
+const FEED_DC = 0.7;
 const SPAR_VALVE = L(S_SPAR_VALVE, frontSparC(S_SPAR_VALVE) - 0.2);
 const FEED_TO_TEE: P[] = [L(S_PUMP.b, C_MANIFOLD), ...frontRoute(S_PUMP.b, S_DEFUEL, FEED_DC)];
 /** Along the band to 5,1 m, a short run outboard and a square turn forward to the valve (no acute bend). */
