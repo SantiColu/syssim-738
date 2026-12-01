@@ -10,7 +10,8 @@
 //   - celda colectora del eje a la costilla 5 (4,74 m), clapetas en la 5
 //   - bombas 1A/1B y 2A/2B a 0,9 y 1,6 m sobre el larguero trasero del cajón
 //     central, colector 0,82 m delante del larguero, retención de succión
-//     entre ellas, crossfeed en el eje
+//     entre ellas, crossfeed junto al eje (el TP lo pone en el eje; acá va
+//     a un lado de la pared que separa los tanques interiores)
 //   - línea al motor por detrás del larguero delantero hasta la válvula de
 //     corte a 5,3 m, afuera del pilón
 //   - costilla estanca a 8,0 m con dos válvulas de transferencia, detectores
@@ -121,7 +122,11 @@ const PUMP_AT: Record<Tp5PumpId, P> = {
   p2a: onSide("right", L(S_PUMP.a, C_PUMPS)),
   p2b: onSide("right", L(S_PUMP.b, C_PUMPS)),
 };
-const CROSSFEED_VALVE: P = [380, r2(Y(C_MANIFOLD))];
+// Crossfeed a un costado de la pared del eje (como en el original, del lado
+// derecho): el caño del colector izquierdo atraviesa la pared con un pasamuros
+// y la válvula queda dentro del tanque interior 2, no en la pared
+const S_CROSSFEED = 0.55;
+const CROSSFEED_VALVE: P = onSide("right", L(S_CROSSFEED, C_MANIFOLD));
 const BYPASS_MOUTH = L(S_BYPASS, C_MANIFOLD - 0.8);
 const BYPASS_CHECK = L(S_BYPASS, C_MANIFOLD - 0.38);
 // Eyector en la fila de las bombas, pegado al eje: descarga directo en la
@@ -739,7 +744,7 @@ function CrossfeedValve() {
       at={CROSSFEED_VALVE}
       angle={0}
       name="Válvula de crossfeed"
-      note="guillotina de 2 in, 28 V CC, en el eje: une los dos colectores (TP5 2.5, componente 7)"
+      note="guillotina de 2 in, 28 V CC, a la derecha de la pared del eje: une los dos colectores (TP5 2.5, componente 7)"
     />
   );
 }
