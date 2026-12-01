@@ -136,8 +136,16 @@ const C_EJECTOR = C_PUMPS;
 const EJECTOR = L(S_EJECTOR, C_EJECTOR);
 /** Medio largo del símbolo en m (escala compartida con el original). */
 const EJECTOR_HALF_S = JET_PUMP_HALF_LENGTH / U;
-// Entrada motriz del lado del eje, desde el colector entre la bomba A y el crossfeed
-const EJECTOR_MOTIVE: P[] = [L(0.2, C_MANIFOLD), L(0.2, C_EJECTOR), L(S_EJECTOR - EJECTOR_HALF_S, C_EJECTOR)];
+// Caudal motriz desde la bajada de la bomba A (aguas abajo de su retención):
+// cada eyector queda atado a su lado, sin importar dónde esté el crossfeed.
+// Va hacia el eje por delante del eyector y entra a la tobera del lado del eje
+const C_MOTIVE_TAP = C_EJECTOR - 0.3;
+const EJECTOR_MOTIVE: P[] = [
+  L(S_PUMP.a, C_MOTIVE_TAP),
+  L(0.2, C_MOTIVE_TAP),
+  L(0.2, C_EJECTOR),
+  L(S_EJECTOR - EJECTOR_HALF_S, C_EJECTOR),
+];
 // Succión de agua en el punto bajo de la celda colectora, hacia adelante
 const EJECTOR_SUCTION_PORT = L(S_EJECTOR - 0.03, C_EJECTOR - 0.14);
 const EJECTOR_SUCTION: P[] = [EJECTOR_SUCTION_PORT, L(S_EJECTOR - 0.03, C_EJECTOR)];
@@ -584,17 +592,18 @@ function Ejectors() {
     <g>
       {(["left", "right"] as const).map((side) => {
         const n = side === "left" ? 1 : 2;
-        const active = indications.pumps[`p${n}a` as Tp5PumpId].operating || indications.pumps[`p${n}b` as Tp5PumpId].operating;
+        // El caudal motriz sale de la bomba A: sin ella el eyector se detiene
+        const active = indications.pumps[`p${n}a` as Tp5PumpId].operating;
         const [x, y] = onSide(side, EJECTOR);
         return (
           <g key={side}>
-            {/* Caudal motriz: sale de la descarga de las bombas, por eso va con la presión del colector */}
+            {/* Caudal motriz: sale de la descarga de la bomba A */}
             <FuelLine
               points={mirrorAll(side, EJECTOR_MOTIVE)}
               state={active ? "pressure" : "none"}
               flowing={active}
               tier="fine"
-              title={`Caudal motriz del eyector ${n}: derivación del colector de bombas a la tobera`}
+              title={`Caudal motriz del eyector ${n}: derivación de la descarga de la bomba ${n}A a la tobera`}
             />
             <FuelLine
               points={mirrorAll(side, EJECTOR_SUCTION)}
@@ -615,8 +624,8 @@ function Ejectors() {
             {/* Tobera del lado del eje (entrada motriz), difusor hacia afuera */}
             <g transform={`translate(${x} ${y}) rotate(${side === "left" ? 180 : 0})`}>
               <title>{`Eyector de agua · celda colectora del tanque interior ${n} (TP5 2.5, componente 4)
-Movido por una parte del caudal de las bombas: extrae el agua del punto bajo y la mezcla con el combustible al motor
-Estado: ${active ? "FUNCIONANDO" : "detenido (sin bombas)"}`}</title>
+Movido por una parte del caudal de la bomba ${n}A: extrae el agua del punto bajo y la mezcla con el combustible al motor
+Estado: ${active ? "FUNCIONANDO" : `detenido (sin la bomba ${n}A)`}`}</title>
               <circle r="1.7" fill="transparent" />
               <JetPumpGlyph active={active} />
             </g>
