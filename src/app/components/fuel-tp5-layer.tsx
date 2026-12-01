@@ -136,8 +136,9 @@ const EJECTOR_MOTIVE: P[] = [L(0.2, C_MANIFOLD), L(0.2, C_EJECTOR), L(S_EJECTOR 
 // Succión de agua en el punto bajo de la celda colectora, hacia adelante
 const EJECTOR_SUCTION_PORT = L(S_EJECTOR - 0.03, C_EJECTOR - 0.14);
 const EJECTOR_SUCTION: P[] = [EJECTOR_SUCTION_PORT, L(S_EJECTOR - 0.03, C_EJECTOR)];
-// Descarga del difusor directo en la entrada de la bomba A
-const EJECTOR_OUTLET: P[] = [L(S_EJECTOR + EJECTOR_HALF_S, C_EJECTOR), L(S_PUMP.a - 0.1, C_EJECTOR)];
+// Descarga corta del difusor hacia la entrada de la bomba A
+const EJECTOR_OUTLET_PORT = L(S_EJECTOR + EJECTOR_HALF_S + 0.15, C_EJECTOR);
+const EJECTOR_OUTLET: P[] = [L(S_EJECTOR + EJECTOR_HALF_S, C_EJECTOR), EJECTOR_OUTLET_PORT];
 
 // Línea al motor: del extremo exterior del colector, por detrás del larguero delantero, a la válvula de corte
 const S_SPAR_VALVE = 5.3;
@@ -603,8 +604,9 @@ function Ejectors() {
               state={active ? "suction" : "none"}
               flowing={active}
               tier="fine"
-              title={`Descarga del eyector ${n}: agua y combustible directo a la entrada de la bomba ${n}A`}
+              title={`Descarga del eyector ${n}: agua y combustible hacia la entrada de la bomba ${n}A`}
             />
+            <TankPort at={onSide(side, EJECTOR_OUTLET_PORT)} color={active ? FUEL : IDLE} />
             {/* Tobera del lado del eje (entrada motriz), difusor hacia afuera */}
             <g transform={`translate(${x} ${y}) rotate(${side === "left" ? 180 : 0})`}>
               <title>{`Eyector de agua · celda colectora del tanque interior ${n} (TP5 2.5, componente 4)
