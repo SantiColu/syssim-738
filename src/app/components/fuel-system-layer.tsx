@@ -425,16 +425,39 @@ const FQIS_COMPENSATORS: { name: string; at: P }[] = [
 ];
 
 /**
- * NGS air separation module in the left pack bay, under the center tank: the
- * same point as the NGS of the pneumatic network, whose block it replaces
- * with this layer on (like the ECS packs replace the "Pack" blocks).
+ * NGS (B737NG/47/301): todo en la bahía de aire acondicionado y el
+ * compartimiento de ram air izquierdos, debajo del tanque central. La cadena
+ * va en una fila entre el larguero delantero y el colector, del shutoff valve
+ * de la red neumática hacia el eje: ozone converter, heat exchanger enfriado
+ * con ram air, filtro, overtemperature shutoff valve, ASM y high flow valve.
+ * Los escapes (ram air del intercambiador y aire enriquecido en oxígeno del
+ * ASM) salen afuera por el lado interior trasero.
  */
-const NGS_POSITION = MAIN_PNEUMATIC_SYSTEM.layout.nodePositions[PNEUMATIC_NODE.nitrogenGeneration];
-const NGS_MODULE: P = [NGS_POSITION.x, NGS_POSITION.y];
 const NGS_VALVE_POSITION = MAIN_PNEUMATIC_SYSTEM.layout.nodePositions[PNEUMATIC_NODE.ngsShutoffValve];
-const NGS_HALF_WIDTH = 3;
-/** NEA outlet into the center tank. */
-const NEA_PORT: P = [NGS_MODULE[0], NGS_MODULE[1] + 6];
+const NGS_Y = NGS_VALVE_POSITION.y;
+/** Centro de cada componente de la cadena, en x del plano. */
+const NGS_AT = { ozone: 358.3, hx: 362.1, filter: 365.6, otsov: 368.6, asm: 372.4, hfv: 376 };
+const NGS_BOX = { ozone: 2.2, hx: 2.6, asm: 3.4 };
+const NGS_BOX_HEIGHT = 2.2;
+/** Salida de NEA de la cadena: de acá baja hacia la distribución de cada diseño. */
+export const NGS_NEA_OUT: P = [378.2, NGS_Y];
+/** Check valve de la línea de NEA, justo después de la cadena. */
+export const NGS_NEA_CHECK: P = [NGS_NEA_OUT[0], NGS_Y + 2.9];
+/**
+ * Distribución del NEA en el original: baja por fuera del pack izquierdo al
+ * pozo del tren izquierdo (manguera dieléctrica y arrestallamas), entra al
+ * tanque central por un pasamuros del larguero trasero y sigue hasta el tubo
+ * de venteo izquierdo, donde una tobera eyectora la reparte (47-21-00).
+ */
+const NEA_ROW_Y = 251.5;
+const NEA_DOWN_X = 355.6;
+const NEA_UP_X = 353;
+const NEA_WELL_Y = 292;
+const NEA_TANK_ROW_Y = 278;
+const NEA_TANK_X = 342.5;
+const NEA_ARRESTOR: P = [NEA_DOWN_X, 288];
+const NEA_HOSE: P = [(NEA_DOWN_X + NEA_UP_X) / 2, NEA_WELL_Y];
+const NEA_SPAR_FITTING: P = pt(NEA_UP_X, rearSparY((380 - NEA_UP_X) / U));
 /** NGS operability indicator, next to the APU ground control panel (P28). */
 export const NGS_INDICATOR_AT: P = [397.6, 296.6];
 
@@ -443,7 +466,8 @@ const LABEL_ANGLE = (Math.atan((0.501 + 0.382) / 2) * 180) / Math.PI;
 const TANK_LABEL: Record<TankId, { at: P; angle: number; name: string }> = {
   // Al 42 % de la cuerda: deja libre la fila de sondas del FQIS (75 %)
   tank1: { at: pt(X(-10.8), Y(midChordC(10.8, 0.42))), angle: -LABEL_ANGLE, name: "TANK 1" },
-  center: { at: [380, 248.6], angle: 0, name: "CENTER" },
+  // Corrido a la derecha: a la izquierda baja la línea de NEA
+  center: { at: [387, 248.6], angle: 0, name: "CENTER" },
   tank2: { at: pt(X(10.8), Y(midChordC(10.8, 0.42))), angle: LABEL_ANGLE, name: "TANK 2" },
 };
 const QUANTITY_STEP_KG: Record<TankId, number> = { tank1: 250, center: 1000, tank2: 250 };
@@ -1490,8 +1514,8 @@ const NGS_TEXT: Record<NgsStatus, string> = {
 
 /**
  * Bleed duct from the NGS shutoff valve of the pneumatic network into the
- * module, drawn like the network ducts (the network hides its own last stretch
- * and the NGS block while this layer is on).
+ * ozone converter, drawn like the network ducts (the network hides its own
+ * last stretch and the NGS block while this layer is on).
  */
 export function NgsBleedInlet() {
   const { solution, runtimeState } = usePneumatic();
@@ -1500,7 +1524,7 @@ export function NgsBleedInlet() {
   const open = runtimeState.accessories[valveId]?.open ?? false;
   const active = open && supply.energized && supply.pressurePsi > 0;
   // Under the network: its valve symbol covers the start
-  const d = toPath([[NGS_VALVE_POSITION.x, NGS_VALVE_POSITION.y], [NGS_MODULE[0] - NGS_HALF_WIDTH, NGS_MODULE[1]]]);
+  const d = toPath([[NGS_VALVE_POSITION.x, NGS_Y], [NGS_AT.ozone - NGS_BOX.ozone / 2, NGS_Y]]);
   return (
     <g className="pointer-events-none fill-none [stroke-linecap:round]">
       <path d={d} className="stroke-sim-bg" strokeWidth={LINE.major.casing} />
@@ -1510,8 +1534,135 @@ export function NgsBleedInlet() {
         className={active ? undefined : "stroke-sim-line-inactive"}
         stroke={active ? getTemperatureColor(supply.temperatureC) : undefined}
       />
-      {/* Del pneumatic manifold al módulo NGS */}
+      {/* Del pneumatic manifold al ozone converter */}
       {active && <FlowDashes d={d} width={LINE.major.core} />}
+    </g>
+  );
+}
+
+/** Ram air del intercambiador y escapes al exterior. */
+const RAM_AIR = "#7dd3fc";
+const EXHAUST = "#d4d4d8";
+/** Temperatura a la que la ram air valve regula la salida del intercambiador (47-11). */
+const NGS_HX_OUT_C = 71;
+
+/** Flecha corta de aire de enfriamiento o de escape, en vertical (de y0 a y1). */
+function NgsAirArrow({ x, y0, y1, color, active, title }: { x: number; y0: number; y1: number; color: string; active: boolean; title: string }) {
+  const dir = Math.sign(y1 - y0);
+  const stroke = active ? color : IDLE;
+  return (
+    <g className="pointer-events-none">
+      <title>{title}</title>
+      <path d={`M ${x} ${y0} V ${y1 - dir * 0.45}`} stroke={stroke} strokeWidth="0.22" strokeDasharray="0.45 0.3" />
+      <polygon points={`${x - 0.4},${y1 - dir * 0.6} ${x + 0.4},${y1 - dir * 0.6} ${x},${y1}`} fill={stroke} />
+    </g>
+  );
+}
+
+/** Caja rotulada de un componente de la cadena (ozone converter, intercambiador, ASM). */
+function NgsBox({ x, width, label, color, children }: { x: number; width: number; label: string; color: string; children?: ReactNode }) {
+  return (
+    <g transform={`translate(${x} ${NGS_Y})`}>
+      {children}
+      <rect
+        x={-width / 2}
+        y={-NGS_BOX_HEIGHT / 2}
+        width={width}
+        height={NGS_BOX_HEIGHT}
+        rx="0.35"
+        className="fill-sim-surface transition-colors group-hover:stroke-white"
+        stroke={color}
+        strokeWidth="0.22"
+      />
+      <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize="0.85" fontWeight="bold" fill={color} className="pointer-events-none font-sim-sans">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+/** Válvula de dos posiciones de la cadena: la barra a lo largo del ducto si está abierta. */
+function NgsValve({ x, open, title }: { x: number; open: boolean; title: string }) {
+  return (
+    <g transform={`translate(${x} ${NGS_Y})`}>
+      <title>{title}</title>
+      <circle r="0.85" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.22" />
+      <path d={open ? "M -0.6 0 H 0.6" : "M 0 -0.6 V 0.6"} stroke="#ffffff" strokeWidth="0.3" strokeLinecap="round" />
+    </g>
+  );
+}
+
+/**
+ * Cadena de acondicionamiento del NGS, la misma en los dos aviones: del aire
+ * de sangrado al NEA. Termina en `NGS_NEA_OUT`; la distribución del NEA la
+ * dibuja cada capa. Clic en el ASM: cicla el estado del indicador.
+ */
+export function NgsChain({
+  operating,
+  highFlow,
+  status,
+  onCycle,
+  sensorId,
+  note,
+}: {
+  operating: boolean;
+  /** Descenso: la high flow valve abre el orificio grande. */
+  highFlow: boolean;
+  status: NgsStatus;
+  onCycle: () => void;
+  sensorId: string;
+  /** Líneas propias de cada diseño para el tooltip del ASM. */
+  note: string;
+}) {
+  const { solution } = usePneumatic();
+  const bleedC = solution.nodes[PNEUMATIC_NODE.ngsShutoffValve].temperatureC;
+  const next = NGS_CYCLE[(NGS_CYCLE.indexOf(status) + 1) % NGS_CYCLE.length];
+  const left = (key: keyof typeof NGS_BOX) => NGS_AT[key] - NGS_BOX[key] / 2;
+  const right = (key: keyof typeof NGS_BOX) => NGS_AT[key] + NGS_BOX[key] / 2;
+  const lineState = operating ? "active" : "none";
+  const segment = (x0: number, x1: number, color: string, title: string) => (
+    <FuelLine points={[[x0, NGS_Y], [x1, NGS_Y]]} color={color} state={lineState} flowing={operating} tier="minor" title={title} />
+  );
+  return (
+    <g data-fuel-zone="ngs">
+      {segment(right("ozone"), left("hx"), getTemperatureColor(bleedC), "NGS · aire de sangrado sin ozono hacia el intercambiador")}
+      {segment(right("hx"), left("asm"), getTemperatureColor(NGS_HX_OUT_C), `NGS · aire enfriado a ${NGS_HX_OUT_C} °C: filtro y overtemperature shutoff valve`)}
+      {segment(right("asm"), NGS_NEA_OUT[0], NEA, "NGS · NEA del ASM por la high flow valve")}
+      <NgsBox x={NGS_AT.ozone} width={NGS_BOX.ozone} label="O₃" color="#ffffff">
+        <title>NGS · ozone converter: convierte por catálisis el ozono del aire de sangrado en oxígeno (protege las membranas del ASM)</title>
+      </NgsBox>
+      <NgsAirArrow x={NGS_AT.hx} y0={NGS_Y - 3.4} y1={NGS_Y - NGS_BOX_HEIGHT / 2} color={RAM_AIR} active={operating} title="NGS · entrada de ram air al intercambiador (la ram air valve la modula)" />
+      <NgsAirArrow x={NGS_AT.hx} y0={NGS_Y + NGS_BOX_HEIGHT / 2} y1={NGS_Y + 2.8} color={EXHAUST} active={operating} title="NGS · escape del ram air del intercambiador, al exterior (lado interior trasero)" />
+      <NgsBox x={NGS_AT.hx} width={NGS_BOX.hx} label="HX" color="#ffffff">
+        <title>{`NGS · heat exchanger aire-aire: el ram air enfría el sangrado a ${NGS_HX_OUT_C} °C`}</title>
+      </NgsBox>
+      <g transform={`translate(${NGS_AT.filter} ${NGS_Y})`}>
+        <title>NGS · filtro coalescente: retiene partículas, aceite y agua antes del ASM (presostato diferencial de filtro tapado)</title>
+        <FilterGlyph clogged={false} />
+      </g>
+      <NgsValve
+        x={NGS_AT.otsov}
+        open={operating}
+        title={`NGS · overtemperature shutoff valve: cierra si el aire llega demasiado caliente al ASM (termocontacto de respaldo a 138 °C) · ${operating ? "abierta" : "cerrada"}`}
+      />
+      <NgsAirArrow x={NGS_AT.asm + 0.8} y0={NGS_Y + NGS_BOX_HEIGHT / 2} y1={NGS_Y + 2.8} color={EXHAUST} active={operating} title="NGS · escape del ASM al exterior: aire enriquecido en oxígeno, CO₂ y agua" />
+      <g data-sensor-id={sensorId} {...controlProps(`Nitrogen generation system: ${NGS_TEXT[status]}`, onCycle)}>
+        <NgsBox x={NGS_AT.asm} width={NGS_BOX.asm} label="ASM" color={NEA}>
+          <title>{`NGS · air separation module (membranas de fibra hueca): separa el aire en NEA y aire enriquecido en oxígeno
+${note}
+Estado: ${operating ? "FUNCIONANDO" : "apagado"}
+Indicador: ${NGS_TEXT[status]} (clic para pasar a ${NGS_TEXT[next]})`}</title>
+          <rect x={-NGS_BOX.asm / 2 - 0.4} y={-NGS_BOX_HEIGHT / 2 - 0.4} width={NGS_BOX.asm + 0.8} height={NGS_BOX_HEIGHT + 0.8} fill="transparent" />
+        </NgsBox>
+      </g>
+      <NgsValve
+        x={NGS_AT.hfv}
+        open={operating}
+        title={`NGS · high flow valve: caudal bajo en ascenso y crucero, alto en descenso · ${operating ? (highFlow ? "CAUDAL ALTO" : "caudal bajo") : "sin caudal"}`}
+      />
+      <TinyLabel x={(NGS_AT.filter + NGS_AT.otsov) / 2} y={NGS_Y + 2.2}>
+        NGS
+      </TinyLabel>
     </g>
   );
 }
@@ -1520,37 +1671,57 @@ function NgsModule() {
   const { state, indications, dispatch } = useFuel();
   const operating = indications.ngs.operating;
   const next = NGS_CYCLE[(NGS_CYCLE.indexOf(state.ngsStatus) + 1) % NGS_CYCLE.length];
-  const [x, y] = NGS_MODULE;
+  const [ventX, ventY] = ventRoute("left")[0];
+  const nea: P[] = [
+    NGS_NEA_OUT,
+    [NGS_NEA_OUT[0], NEA_ROW_Y],
+    [NEA_DOWN_X, NEA_ROW_Y],
+    [NEA_DOWN_X, NEA_WELL_Y],
+    [NEA_UP_X, NEA_WELL_Y],
+    [NEA_UP_X, NEA_TANK_ROW_Y],
+    [NEA_TANK_X, NEA_TANK_ROW_Y],
+    [NEA_TANK_X, ventY],
+    [ventX + 0.5, ventY],
+  ];
   return (
-    <g data-fuel-zone="ngs">
+    <g data-fuel-zone="ngs-distribution">
       <FuelLine
-        points={[[x, y + 1.3], NEA_PORT]}
+        points={nea}
         color={NEA}
         state={operating ? "active" : "none"}
         flowing={operating}
         tier="fine"
         dash="0.8 0.5"
-        title="Aire enriquecido en nitrógeno (NEA) al tanque central"
+        title="NEA: por el pozo del tren izquierdo y el larguero trasero hasta el tubo de venteo izquierdo del tanque central"
       />
-      <TankPort at={NEA_PORT} color={operating ? NEA : IDLE} />
-      <g
-        transform={`translate(${x} ${y})`}
-        data-sensor-id="fuel-ngs"
-        {...controlProps(`Nitrogen generation system: ${NGS_TEXT[state.ngsStatus]}`, () =>
-          dispatch({ type: "setNgsStatus", status: next }),
-        )}
-      >
-        <title>{`Nitrogen generation system (NGS) · módulo de separación de aire en la bahía de packs izquierda, bajo el tanque central
-Convierte aire de sangrado del ducto izquierdo en aire enriquecido en nitrógeno (NEA) para el tanque central
-Funciona en vuelo, desde después del despegue hasta el aterrizaje (FCOM 12.20.1); en tierra está apagado y su shutoff valve cerrada
-Se apaga con un motor parado, fuego o humo en bodegas o cabina, sobretemperatura del pack izquierdo o la fueling valve del central abierta
-Estado: ${operating ? "FUNCIONANDO" : "apagado"}
-Indicador: ${NGS_TEXT[state.ngsStatus]} (clic para pasar a ${NGS_TEXT[next]})`}</title>
-        <rect x={-NGS_HALF_WIDTH} y="-1.3" width={NGS_HALF_WIDTH * 2} height="2.6" rx="0.4" className="fill-sim-surface transition-colors group-hover:stroke-white" stroke={NEA} strokeWidth="0.25" />
-        <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize="1.05" fontWeight="bold" fill={NEA} className="pointer-events-none font-sim-sans">
-          NGS
-        </text>
+      <CheckValveGlyph x={NGS_NEA_CHECK[0]} y={NGS_NEA_CHECK[1]} angle={90} />
+      <g transform={`translate(${NEA_ARRESTOR[0]} ${NEA_ARRESTOR[1]})`}>
+        <title>Arrestallamas de la línea de NEA (panal), pozo del tren principal izquierdo</title>
+        <rect x="-0.7" y="-0.9" width="1.4" height="1.8" rx="0.2" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
+        <path d="M -0.7 -0.3 H 0.7 M -0.7 0.3 H 0.7 M 0 -0.9 V 0.9" stroke="#ffffff" strokeWidth="0.1" />
       </g>
+      <g transform={`translate(${NEA_HOSE[0]} ${NEA_HOSE[1]})`}>
+        <title>Manguera dieléctrica de la línea de NEA (protección del tanque central contra rayos), pozo del tren izquierdo</title>
+        <rect x="-1.1" y="-0.55" width="2.2" height="1.1" rx="0.5" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.18" />
+        <path d="M -0.8 0 Q -0.6 -0.35 -0.4 0 T 0 0 T 0.4 0 T 0.8 0" fill="none" stroke="#ffffff" strokeWidth="0.12" />
+      </g>
+      <g transform={`translate(${NEA_SPAR_FITTING[0]} ${NEA_SPAR_FITTING[1]})`}>
+        <title>Pasamuros de la línea de NEA en el larguero trasero (pared delantera del pozo del tren)</title>
+        <rect x="-0.6" y="-0.6" width="1.2" height="1.2" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
+      </g>
+      <g transform={`translate(${ventX} ${ventY})`}>
+        <title>Tobera eyectora del NEA en el tubo de venteo izquierdo del tanque central: lo rocía en el tanque</title>
+        <polygon points="0.5,-0.55 0.5,0.55 -0.2,0" fill={operating ? NEA : IDLE} />
+      </g>
+      <NgsChain
+        operating={operating}
+        highFlow={state.flightPhase === "DESCENT"}
+        status={state.ngsStatus}
+        onCycle={() => dispatch({ type: "setNgsStatus", status: next })}
+        sensorId="fuel-ngs"
+        note={`Funciona en vuelo, desde después del despegue hasta el aterrizaje (FCOM 12.20.1); en tierra está apagado y su shutoff valve cerrada
+Se apaga con un motor parado, fuego o humo en bodegas o cabina, sobretemperatura del pack izquierdo o la fueling valve del central abierta`}
+      />
     </g>
   );
 }

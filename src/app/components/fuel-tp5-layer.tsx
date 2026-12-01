@@ -44,7 +44,6 @@ import {
 } from "../simulation/fuel-tp5/fuel-system-tp5";
 import type { NgsStatus } from "../simulation/fuel/fuel-system";
 import type { EngineId } from "../simulation/fire/fire-protection";
-import { MAIN_PNEUMATIC_SYSTEM, PNEUMATIC_NODE } from "../simulation/pneumatic/main-network";
 import {
   CheckValveGlyph,
   FAILED,
@@ -62,6 +61,9 @@ import {
   probeStations,
   NEA,
   NgsBleedInlet,
+  NgsChain,
+  NGS_NEA_CHECK,
+  NGS_NEA_OUT,
   PumpGlyph,
   REFUEL,
   SolenoidValveGlyph,
@@ -271,16 +273,15 @@ const COMPENSATOR_STATIONS = [
   { s: SPLIT + 0.5, chord: 0.6, kind: "exterior" },
 ];
 
-// NGS (19-20): módulo en la bahía de packs izquierda (el mismo punto que la red neumática)
-const NGS_POSITION = MAIN_PNEUMATIC_SYSTEM.layout.nodePositions[PNEUMATIC_NODE.nitrogenGeneration];
-const NGS_MODULE: P = [NGS_POSITION.x, NGS_POSITION.y];
+// NGS (19-20): la misma cadena de acondicionamiento que el original, en la
+// bahía de packs izquierda; sólo cambia la distribución del NEA
 const NEA_DC = 0.97;
 const NEA_HEADER: P[] = [
   ...frontRoute(3.6, 0, NEA_DC).slice(0, -1),
   ...mirrorAll("right", frontRoute(0, 3.6, NEA_DC)).slice(1),
 ];
 const NEA_NOZZLES: P[] = [1.0, 3.6].flatMap((s) => [L(s, frontSparC(s) + NEA_DC), onSide("right", L(s, frontSparC(s) + NEA_DC))]);
-const NEA_DROP: P[] = [[NGS_MODULE[0], NGS_MODULE[1] - 1.3], [NGS_MODULE[0], r2(Y(frontSparC(0) + NEA_DC))]];
+const NEA_DROP: P[] = [NGS_NEA_OUT, [NGS_NEA_OUT[0], r2(Y(frontSparC(0) + NEA_DC))]];
 
 const TEMP_SENSOR = L(6.4, rearSparC(6.4) - 0.2);
 const TEMP_STEPS = [15, 35, 50, -20, -45];
@@ -1101,27 +1102,23 @@ function NgsModule() {
   const { state, indications, dispatch } = useFuelTp5();
   const next = NGS_CYCLE[(NGS_CYCLE.indexOf(state.ngsStatus) + 1) % NGS_CYCLE.length];
   const operating = indications.ngs.operating && state.ngsStatus !== "inoperative";
-  const [x, y] = NGS_MODULE;
   return (
-    <g data-fuel-zone="ngs">
-      <FuelLine points={NEA_DROP} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" />
-      <FuelLine points={NEA_HEADER} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" />
+    <g data-fuel-zone="ngs-distribution">
+      <FuelLine points={NEA_DROP} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" title="NEA: de la cadena del NGS al colector de distribución" />
+      <FuelLine points={NEA_HEADER} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" title="Colector de NEA detrás del larguero delantero: dos toberas por tanque interior" />
       {NEA_NOZZLES.map((at, i) => (
         <TankPort key={i} at={at} color={operating ? NEA : IDLE} />
       ))}
-      <g
-        transform={`translate(${x} ${y})`}
-        data-sensor-id="fuel-tp5-ngs"
-        {...controlProps(`Módulo separador de aire: ${state.ngsStatus}`, () => dispatch({ type: "setNgsStatus", status: next }))}
-      >
-        <title>{`Módulo separador de aire (ASM) y válvulas del NGS (TP5 2.5, componentes 19 y 20)
-Entrega aire enriquecido en nitrógeno (< 12 % de O2) a dos toberas por tanque interior
-${operating ? "INERTIZANDO (en vuelo)" : "En tierra está apagado"} · estado: ${state.ngsStatus} (clic para pasar a ${next})`}</title>
-        <rect x="-3" y="-1.3" width="6" height="2.6" rx="0.4" className="fill-sim-surface transition-colors group-hover:stroke-white" stroke={NEA} strokeWidth="0.25" />
-        <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize="1.05" fontWeight="bold" fill={NEA} className="pointer-events-none font-sim-sans">
-          ASM
-        </text>
-      </g>
+      <CheckValveGlyph x={NGS_NEA_CHECK[0]} y={NGS_NEA_CHECK[1]} angle={90} />
+      <NgsChain
+        operating={operating}
+        highFlow={state.flightPhase === "DESCENT"}
+        status={state.ngsStatus}
+        onCycle={() => dispatch({ type: "setNgsStatus", status: next })}
+        sensorId="fuel-tp5-ngs"
+        note={`TP5 2.5, componentes 19 y 20: entrega NEA (< 12 % de O2) a dos toberas por tanque interior
+${operating ? "INERTIZANDO (en vuelo)" : "En tierra está apagado"}`}
+      />
     </g>
   );
 }
