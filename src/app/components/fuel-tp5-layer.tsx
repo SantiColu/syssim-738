@@ -124,17 +124,17 @@ const PUMP_AT: Record<Tp5PumpId, P> = {
 const CROSSFEED_VALVE: P = [380, r2(Y(C_MANIFOLD))];
 const BYPASS_MOUTH = L(S_BYPASS, C_MANIFOLD - 0.8);
 const BYPASS_CHECK = L(S_BYPASS, C_MANIFOLD - 0.38);
-// Eyector en la fila de las bombas, entre el eje y la bomba A: el agua se junta
-// junto al larguero trasero y se descarga directo en la entrada de la bomba
-const S_EJECTOR = 0.5;
+// Eyector en la fila de las bombas, pegado al eje: descarga directo en la
+// entrada de la bomba A
+const S_EJECTOR = 0.38;
 const C_EJECTOR = C_PUMPS;
 const EJECTOR = L(S_EJECTOR, C_EJECTOR);
 /** Medio largo del símbolo en m (escala compartida con el original). */
 const EJECTOR_HALF_S = JET_PUMP_HALF_LENGTH / U;
 // Entrada motriz del lado del eje, desde el colector entre la bomba A y el crossfeed
 const EJECTOR_MOTIVE: P[] = [L(0.2, C_MANIFOLD), L(0.2, C_EJECTOR), L(S_EJECTOR - EJECTOR_HALF_S, C_EJECTOR)];
-// Succión de agua en el punto bajo de la celda colectora, hacia el larguero trasero
-const EJECTOR_SUCTION_PORT = L(S_EJECTOR - 0.03, C_EJECTOR + 0.12);
+// Succión de agua en el punto bajo de la celda colectora, hacia adelante
+const EJECTOR_SUCTION_PORT = L(S_EJECTOR - 0.03, C_EJECTOR - 0.14);
 const EJECTOR_SUCTION: P[] = [EJECTOR_SUCTION_PORT, L(S_EJECTOR - 0.03, C_EJECTOR)];
 // Descarga del difusor directo en la entrada de la bomba A
 const EJECTOR_OUTLET: P[] = [L(S_EJECTOR + EJECTOR_HALF_S, C_EJECTOR), L(S_PUMP.a - 0.1, C_EJECTOR)];
