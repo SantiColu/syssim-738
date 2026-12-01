@@ -333,30 +333,37 @@ const TEMP_STEPS = [15, 35, 50, -20, -45];
  * center tank, on the rear spar. Driven by the boost pumps, they pick up water
  * at the low point and discharge it into the pump inlets.
  */
-const WATER_EJECTORS: { id: string; tank: TankId; pumps: PumpId[]; at: P; tap: P }[] = [
+// Tanques principales: en el extremo interno (el punto bajo por el diedro, donde
+// va el sump drain), sobre el larguero trasero, entre la línea del APU y la bomba
+// AFT; succiona del lado del larguero y descarga directo en la entrada de la bomba
+const S_MAIN_EJECTOR = 5.56;
+/** Distancia por delante del larguero trasero, en unidades del plano. */
+const MAIN_EJECTOR_AHEAD = 2.4;
+const WATER_EJECTORS: { id: string; tank: TankId; pumps: PumpId[]; at: P; tap: P; mainTank?: boolean }[] = [
   // tap: toma del caudal motriz sobre la descarga de la bomba (en las centrales, pasando su check valve)
-  { id: "tank1", tank: "tank1", pumps: ["fwd1", "aft1"], at: pt(X(-6.15), rearSparY(6.15) - 4.7), tap: [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2] },
+  { id: "tank1", tank: "tank1", pumps: ["fwd1", "aft1"], at: pt(X(-S_MAIN_EJECTOR), rearSparY(S_MAIN_EJECTOR) - MAIN_EJECTOR_AHEAD), mainTank: true, tap: [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2] },
   { id: "ctrL", tank: "center", pumps: ["ctrL"], at: pt(X(-0.25), CENTER_PUMP_Y), tap: [LEFT.ctrPump[0], CROSSFEED_Y + 1.8] },
   { id: "ctrR", tank: "center", pumps: ["ctrR"], at: pt(X(0.25), CENTER_PUMP_Y), tap: onSide("right", [LEFT.ctrPump[0], CROSSFEED_Y + 1.8]) },
-  { id: "tank2", tank: "tank2", pumps: ["fwd2", "aft2"], at: pt(X(6.15), rearSparY(6.15) - 4.7), tap: onSide("right", [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2]) },
+  { id: "tank2", tank: "tank2", pumps: ["fwd2", "aft2"], at: pt(X(S_MAIN_EJECTOR), rearSparY(S_MAIN_EJECTOR) - MAIN_EJECTOR_AHEAD), mainTank: true, tap: onSide("right", [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2]) },
 ];
 /**
  * Cañerías de un eyector de agua (mismo dibujo que en el rediseño): motriz
  * desde la descarga de la bomba a la tobera (lado del eje), succión del punto
  * bajo hacia adelante y descarga del difusor hacia afuera.
  */
-function waterEjectorLines({ at: [x, y], tap }: { at: P; tap: P }) {
+function waterEjectorLines({ at: [x, y], tap, mainTank = false }: { at: P; tap: P; mainTank?: boolean }) {
   const inboard = x < 380 ? 1 : -1;
   const nozzle = x + inboard * JET_PUMP_HALF_LENGTH;
   const diffuser = x - inboard * JET_PUMP_HALF_LENGTH;
   const bend = nozzle + inboard * 1;
-  const suctionPort: P = [x + inboard * 0.4, y - 3.7];
-  const outletPort: P = [diffuser - inboard * 2.66, y];
+  // En los principales la toma va hacia el larguero trasero y la descarga termina en la bomba AFT
+  const suctionPort: P = [x + inboard * 0.4, mainTank ? y + 1.6 : y - 3.7];
+  const outletPort: P | null = mainTank ? null : [diffuser - inboard * 2.66, y];
   return {
     motive: [tap, [bend, tap[1]], [bend, y], [nozzle, y]] as P[],
     suction: [suctionPort, [suctionPort[0], y]] as P[],
     suctionPort,
-    outlet: [[diffuser, y], outletPort] as P[],
+    outlet: [[diffuser, y], outletPort ?? [diffuser - inboard * 0.4, y]] as P[],
     outletPort,
   };
 }
@@ -1585,7 +1592,7 @@ function WaterEjectors() {
             <FuelLine points={lines.suction} state={active ? "suction" : "none"} flowing={active} tier="fine" title="Succión del eyector: toma de agua en el punto bajo del tanque" />
             <TankPort at={lines.suctionPort} color={active ? FUEL : IDLE} />
             <FuelLine points={lines.outlet} state={active ? "suction" : "none"} flowing={active} tier="fine" title="Descarga del eyector: agua y combustible a la entrada de las bombas" />
-            <TankPort at={lines.outletPort} color={active ? FUEL : IDLE} />
+            {lines.outletPort && <TankPort at={lines.outletPort} color={active ? FUEL : IDLE} />}
             <g transform={`translate(${at[0]} ${at[1]}) rotate(${at[0] < 380 ? 180 : 0})`}>
               <title>{`Water scavenge ejector · ${tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`}, larguero trasero (JCT-0151 28-22)
 Jet pump movida por ${pumps.length > 1 ? "las bombas del tanque" : `la bomba ${PUMPS[pumps[0]].label}`}: toma el agua del punto bajo y la descarga en la entrada de las bombas
