@@ -677,9 +677,10 @@ function EngineSupply({ engine }: { engine: EngineId }) {
   const s = (p: P) => onSide(side, p);
   const lights = indications.engines[engine];
   const sparOpen = state.valveOpen[engine === "eng1" ? "spar1" : "spar2"];
-  const lineKind = lights.feed.kind;
-  const supply: FeedKind = sparOpen ? lineKind : "none";
   const running = state.running[engine];
+  // La succión sólo existe mientras el motor aspira; la presión de bombas está igual
+  const lineKind: FeedKind = lights.feed.kind === "suction" && !running ? "none" : lights.feed.kind;
+  const supply: FeedKind = sparOpen ? lineKind : "none";
   const clogged = state.filterClogged[engine];
   const defuelSide = side === "right" && defueling;
   return (
@@ -749,7 +750,7 @@ function ApuSupply() {
     <g data-fuel-zone="apu">
       <FuelLine
         points={APU_TAP}
-        state={running ? feed.kind : "none"}
+        state={feed.kind === "pressure" ? "pressure" : running ? feed.kind : "none"}
         flowing={running}
         tier="minor"
         title="Línea del APU, 3/8 in, desde el colector izquierdo"
@@ -884,6 +885,8 @@ function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
   const defuelOpen = state.manualDefuelValveOpen;
   const defuelFlow = fueling.defuelFeed.kind === "pressure" && (fueling.defuelingToTruck || (!truck && anyFlow));
   const receptacleFlow = truck && anyFlow;
+  // La línea de descarga tiene combustible con la válvula abierta y presión en un extremo: camión o bombas
+  const defuelLineLive = defuelOpen && (truck || fueling.defuelFeed.kind === "pressure");
   return (
     <g data-fuel-zone="fueling">
       {flows.map((flow, i) => {
@@ -902,7 +905,7 @@ function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
         );
       })}
       <FuelLine
-        points={[RECEPTACLE, trunkAt(S_RECEPTACLE)]}
+        points={fueling.defuelingToTruck ? [trunkAt(S_RECEPTACLE), RECEPTACLE] : [RECEPTACLE, trunkAt(S_RECEPTACLE)]}
         color={REFUEL}
         state={truck ? "active" : "none"}
         flowing={receptacleFlow}
@@ -928,7 +931,7 @@ Un interruptor de nivel alto la cierra con el tanque lleno`}</title>
       <FuelLine
         points={DEFUEL_LINE}
         color={REFUEL}
-        state={defuelOpen ? "active" : "none"}
+        state={defuelLineLive ? "active" : "none"}
         flowing={defuelFlow}
         tier="minor"
         dash="1 0.5"
@@ -1182,12 +1185,16 @@ export function Tp5FuelingPanelPopover({
   );
 }
 
-/** La puerta del panel está abierta mientras su popover lo está: eso energiza el panel. */
+/**
+ * Abrir el popover abre la puerta del panel, que lo energiza. Al cerrarlo la
+ * puerta queda abierta mientras haya una válvula de carga en OPEN (la carga
+ * sigue y se ven las líneas); con todas en CLOSED se cierra.
+ */
 function FuelingDoor() {
   const { dispatch } = useFuelTp5();
   useEffect(() => {
     dispatch({ type: "setFuelingDoor", open: true });
-    return () => dispatch({ type: "setFuelingDoor", open: false });
+    return () => dispatch({ type: "leaveFuelingPanel" });
   }, [dispatch]);
   return null;
 }

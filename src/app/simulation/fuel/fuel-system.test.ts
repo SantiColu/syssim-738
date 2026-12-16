@@ -9,6 +9,7 @@ import {
   REFUEL_FLOW_KG_S,
   SCAVENGE_FLOW_KG_S,
   TANK_CAPACITY_KG,
+  TRANSFER_FLOW_PER_PUMP_KG_S,
   type FuelSystemAction,
   type FuelSystemState,
   type PumpId,
@@ -330,6 +331,51 @@ describe("fuel system", () => {
       expect(state.quantityKg.center).toBeGreaterThan(3000);
       expect(state.quantityKg.tank1 + state.quantityKg.tank2 + state.quantityKg.center).toBeCloseTo(3915 * 2 + 3000);
       expect(state.quantityKg.tank1).toBeCloseTo(state.quantityKg.tank2);
+    });
+
+    it("keeps the door open, still refueling, when the panel is left with a valve OPEN", () => {
+      const refueling = run(
+        { type: "setFuelTruck", connected: true },
+        { type: "setFuelingDoor", open: true },
+        { type: "setFuelingValveSwitch", tank: "center", open: true },
+        { type: "leaveFuelingPanel" },
+      );
+      expect(refueling.fuelingDoorOpen).toBe(true);
+      expect(getFuelIndications(refueling).fueling.valveOpen.center).toBe(true);
+      const after = from(refueling, { type: "tick", seconds: 10 });
+      // The running engines burn center fuel meanwhile
+      expect(after.quantityKg.center).toBeCloseTo(3000 + REFUEL_FLOW_KG_S * 10 - 2 * ENGINE_IDLE_FUEL_FLOW_KG_S * 10);
+      // Done: switch CLOSED, and leaving the panel shuts the door
+      const done = from(
+        after,
+        { type: "setFuelingDoor", open: true },
+        { type: "setFuelingValveSwitch", tank: "center", open: false },
+        { type: "leaveFuelingPanel" },
+      );
+      expect(done.fuelingDoorOpen).toBe(false);
+    });
+
+    it("moves fuel into a main tank that also feeds the transfer (crossfeed open)", () => {
+      const state = run(
+        { type: "setQuantity", tank: "tank1", kg: 2000 },
+        { type: "setQuantity", tank: "center", kg: 0 },
+        { type: "stopEngine", engine: "eng1" },
+        { type: "stopEngine", engine: "eng2" },
+        ...pumpsOff("ctrL", "ctrR"),
+        { type: "setCrossfeed", open: true },
+        ...valveTravel("crossfeed", "spar1", "spar2"),
+        { type: "setManualDefuelValve", open: true },
+        { type: "setFuelingDoor", open: true },
+        { type: "setFuelingValveSwitch", tank: "tank1", open: true },
+      );
+      const lights = getFuelIndications(state);
+      expect(lights.fueling.transferFeed.tanks).toEqual(["tank1", "tank1", "tank2", "tank2"]);
+      expect(lights.fueling.valveOpen.tank1).toBe(true);
+      const after = from(state, { type: "tick", seconds: 10 });
+      // Tank 1 gets back its own share and receives tank 2's half
+      const moved = (TRANSFER_FLOW_PER_PUMP_KG_S * 4 * 10) / 2;
+      expect(after.quantityKg.tank1).toBeCloseTo(2000 + moved);
+      expect(after.quantityKg.tank2).toBeCloseTo(3915 - moved);
     });
   });
 });

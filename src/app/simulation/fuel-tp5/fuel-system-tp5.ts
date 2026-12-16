@@ -614,6 +614,8 @@ export type FuelSystemTp5Action =
   | { type: "startApu" }
   | { type: "stopApu" }
   | { type: "setFuelingDoor"; open: boolean }
+  /** Se cierra el popover del panel: la puerta queda abierta mientras haya una válvula de carga en OPEN. */
+  | { type: "leaveFuelingPanel" }
   | { type: "setFuelingValveSwitch"; tank: Tp5TankId; open: boolean }
   | { type: "setManualDefuelValve"; open: boolean }
   | { type: "setFuelTruck"; connected: boolean }
@@ -650,12 +652,11 @@ export function fuelTp5Flows(state: FuelSystemTp5State, seconds: number): Record
     if (state.fuelTruckConnected) {
       for (const tank of filling) delta[tank] += (REFUEL_FLOW_KG_S * seconds) / filling.length;
     } else {
-      const into = filling.filter((tank) => !feed.tanks.includes(tank));
+      // Un tanque puede ser origen y destino (crossfeed abierto, bombas de los
+      // dos lados): sólo se mueve la parte que aportan los otros tanques
       const kg = PUMP_FLOW_KG_S * feed.pumps.length * seconds;
-      if (into.length > 0) {
-        drawFrom(feed.tanks, kg);
-        for (const tank of into) delta[tank] += kg / into.length;
-      }
+      drawFrom(feed.tanks, kg);
+      for (const tank of filling) delta[tank] += kg / filling.length;
     }
   } else if (defuelingToTruck(state)) {
     drawFrom(feed.tanks, PUMP_FLOW_KG_S * feed.pumps.length * seconds);
@@ -714,6 +715,9 @@ function applyAction(state: FuelSystemTp5State, action: FuelSystemTp5Action): Fu
       return { ...state, running: { ...state.running, apu: false } };
     case "setFuelingDoor":
       return { ...state, fuelingDoorOpen: action.open };
+    case "leaveFuelingPanel":
+      if (!state.fuelingDoorOpen || TP5_TANKS.some((tank) => state.fuelingValveSwitches[tank])) return state;
+      return { ...state, fuelingDoorOpen: false };
     case "setFuelingValveSwitch":
       return { ...state, fuelingValveSwitches: { ...state.fuelingValveSwitches, [action.tank]: action.open } };
     case "setManualDefuelValve":
