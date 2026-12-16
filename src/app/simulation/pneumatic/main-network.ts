@@ -37,12 +37,13 @@ const legacyMainSchematic: LegacyPneumaticLine[] = [
     [380, 297.5],
   ]),
   // NGS in the left pack bay, under the center tank (FAA SC 25-308-SC): bleed
-  // from the left duct through its shutoff valve
+  // from the left duct, straight up through its shutoff valve to the ozone
+  // converter in the left ram air inlet duct
   legacyLine("legacy-ngs", [
     [351, 253],
-    [351, 245],
-    [354.5, 245, "on-off"],
-    [369, 245],
+    [351, 240, "on-off"],
+    [351, 231.4],
+    [369, 231.4],
   ]),
   legacyLine("legacy-water-tank", [
     [362, 400],
@@ -222,7 +223,7 @@ const NODE_POINTS = {
   apuBleedValve: { x: 372.3, y: 496 },
   lWingAntiIceValve: { x: 345, y: 268 },
   rWingAntiIceValve: { x: 415, y: 268 },
-  ngsShutoffValve: { x: 354.5, y: 245 },
+  ngsShutoffValve: { x: 351, y: 240 },
   eng1CowlAntiIceValve: { x: 314, y: 245 },
   eng2CowlAntiIceValve: { x: 446, y: 245 },
 
@@ -255,7 +256,7 @@ const NODE_POINTS = {
   rPack: { x: 398, y: 261 },
   hydReservoirB: { x: 380, y: 286.5 },
   hydReservoirA: { x: 380, y: 297.5 },
-  nitrogenGeneration: { x: 369, y: 245 },
+  nitrogenGeneration: { x: 369, y: 231.4 },
   waterTank: { x: 392, y: 400 },
   eng1Cowl: { x: 303, y: 213 },
   eng2Cowl: { x: 457, y: 213 },

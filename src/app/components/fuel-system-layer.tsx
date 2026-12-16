@@ -585,50 +585,65 @@ const FQIS_COMPENSATORS: { name: string; at: P }[] = [
 ];
 
 /**
- * NGS (B737NG/47/301): todo en la bahía de aire acondicionado y el
- * compartimiento de ram air izquierdos, debajo del tanque central. La cadena
- * va en una fila entre el larguero delantero y el colector, del shutoff valve
- * de la red neumática hacia el eje: ozone converter, heat exchanger enfriado
- * con ram air, filtro, overtemperature shutoff valve, ASM y high flow valve.
+ * NGS (B737NG/47/301): en el ducto de entrada de ram air izquierdo, en la
+ * bahía del pack izquierdo, debajo del tanque central. Dos columnas a lo
+ * largo, entre la pared del fuselaje y el ducto de alimentación del pack:
+ *   - Sangrado (derecha): el ducto sube derecho desde el ducto izquierdo por
+ *     el shutoff valve de la red neumática, dobla hacia el eje hasta el ozone
+ *     converter, junto al sensor de descarga del pack, y baja por el heat
+ *     exchanger (ram air), la overtemperature shutoff valve y el filtro.
+ *   - ASM (izquierda): el aire filtrado vuelve hacia adelante y entra por el
+ *     extremo trasero del ASM, largo; el NEA sale por el delantero, gira a la
+ *     pared y baja por la high flow valve y la check valve al pozo del tren.
  * Los escapes (ram air del intercambiador y aire enriquecido en oxígeno del
- * ASM) salen afuera por el lado interior trasero.
+ * ASM) salen al ducto de ram air.
  */
 const NGS_VALVE_POSITION = MAIN_PNEUMATIC_SYSTEM.layout.nodePositions[PNEUMATIC_NODE.ngsShutoffValve];
-const NGS_Y = NGS_VALVE_POSITION.y;
-/** Centro de cada componente de la cadena, en x del plano. */
-const NGS_AT = { ozone: 358.3, hx: 362.1, filter: 365.6, otsov: 368.6, asm: 372.4, hfv: 376 };
-const NGS_BOX = { ozone: 2.2, hx: 2.6, asm: 3.4 };
-const NGS_BOX_HEIGHT = 2.2;
-/** Salida de NEA de la cadena: de acá baja hacia la distribución de cada diseño. */
-export const NGS_NEA_OUT: P = [378.2, NGS_Y];
-/** Check valve de la línea de NEA, justo después de la cadena. */
-export const NGS_NEA_CHECK: P = [NGS_NEA_OUT[0], NGS_Y + 2.9];
+/** Fila del ducto de sangrado arriba, justo detrás de la puerta de entrada de ram air (la misma de la red). */
+const NGS_TOP_Y = 231.4;
+/** Columna del sangrado (ozone converter → filtro), apartada de la línea del motor 1 del TP5, y columna del ASM, en x del plano. */
+const NGS_X = 360.4;
+const NGS_ASM_X = 357.2;
+/** Centro de cada componente, en y del plano. */
+const NGS_AT = { ozone: 233.2, hx: 261, otsov: 270.9, filter: 275.4, asm: 268, hfv: 276 };
+/** Largo de cada caja a lo largo del flujo. */
+const NGS_BOX = { ozone: 1.8, hx: 3, asm: 10 };
+const NGS_BOX_WIDTH = 1.4;
+const NGS_ASM_WIDTH = 1.6;
+const NGS_VALVE_R = 0.65;
+/** Del filtro al extremo trasero del ASM: fila por debajo del filtro. */
+const NGS_RETURN_Y = 277.4;
+/** Fila del NEA al salir del extremo delantero del ASM, hacia la pared. */
+const NEA_TOP_Y = 261.9;
+/** Salida de NEA de la cadena (extremo delantero del ASM): de acá va hacia la distribución de cada diseño. */
+export const NGS_NEA_OUT: P = [NGS_ASM_X, NGS_AT.asm - NGS_BOX.asm / 2];
 /**
- * Distribución del NEA en el original: baja por fuera del pack izquierdo al
- * pozo del tren izquierdo (manguera dieléctrica y arrestallamas), entra al
- * tanque central por un pasamuros del larguero trasero y descarga enseguida
- * por una tobera en la zona trasera del tanque. La tobera queda lejos de la
- * entrada del canal de venteo (adelante, junto al larguero delantero) para
- * que el NEA barra el espacio libre antes de salir por el venteo, en vez de
- * irse directo por él. La ubicación exacta de la tobera es estimada.
+ * Distribución del NEA en el original: baja por la pared al pozo del tren
+ * izquierdo (manguera dieléctrica y arrestallamas), entra al tanque central
+ * por un pasamuros del larguero trasero y descarga enseguida por una tobera
+ * en la zona trasera del tanque. La tobera queda lejos de la entrada del
+ * canal de venteo (adelante, junto al larguero delantero) para que el NEA
+ * barra el espacio libre antes de salir por el venteo, en vez de irse
+ * directo por él. La ubicación exacta de la tobera es estimada.
  */
-/** Fila del NEA debajo del codo del manifold, para que su esquina no caiga sobre la diagonal. */
-const NEA_ROW_Y = 253.7;
 const NEA_DOWN_X = 355.6;
+/** Check valve de la línea de NEA, pasando la línea del APU. */
+export const NGS_NEA_CHECK: P = [NEA_DOWN_X, 283.4];
 export const NEA_UP_X = 353;
 export const NEA_WELL_Y = 292;
 /** Tobera de descarga del NEA, apuntando hacia adelante, justo adentro del larguero trasero. */
 export const NEA_NOZZLE: P = [NEA_UP_X, 276.6];
 export const NEA_NOZZLE_BASE = 0.6;
 /**
- * Tramo común de la línea de NEA, el mismo en los dos aviones: de la cadena
- * del NGS al pozo del tren izquierdo, por el arrestallamas y la manguera
- * dieléctrica, hasta el pie de la subida al larguero trasero.
+ * Tramo común de la línea de NEA, el mismo en los dos aviones: del ASM a la
+ * pared, y por ella al pozo del tren izquierdo, por la high flow valve, la
+ * check valve, el arrestallamas y la manguera dieléctrica, hasta el pie de la
+ * subida al larguero trasero.
  */
 export const NEA_WELL_ROUTE: P[] = [
   NGS_NEA_OUT,
-  [NGS_NEA_OUT[0], NEA_ROW_Y],
-  [NEA_DOWN_X, NEA_ROW_Y],
+  [NGS_ASM_X, NEA_TOP_Y],
+  [NEA_DOWN_X, NEA_TOP_Y],
   [NEA_DOWN_X, NEA_WELL_Y],
   [NEA_UP_X, NEA_WELL_Y],
 ];
@@ -639,20 +654,16 @@ const NEA_SPAR_FITTING: P = pt(NEA_UP_X, rearSparY((380 - NEA_UP_X) / U));
 export const NGS_INDICATOR_AT: P = [397.6, 296.6];
 /**
  * Señal eléctrica del controlador del NGS a su indicador (no es una línea de
- * fluido): de la punta de la cadena baja entre el pack izquierdo y el rótulo
- * del tanque central, pasa por detrás de los packs
- * y entra al hueco del tren derecho, a la izquierda del indicador.
+ * fluido): sale al costado de la overtemperature shutoff valve, baja por
+ * dentro de la bomba central izquierda hasta el pozo del tren y lo cruza
+ * derecho hasta el rótulo del indicador (sin pasarle por encima).
  */
-const NGS_SIGNAL_X = 379.1;
-const NGS_SIGNAL_ROW_Y = 272;
-const NGS_SIGNAL_WELL_X = 393.4;
+const NGS_SIGNAL_X = 362.1;
 export const NGS_SIGNAL_ROUTE: P[] = [
-  [NGS_NEA_OUT[0] + 0.55, NGS_Y],
-  [NGS_SIGNAL_X, NGS_Y],
-  [NGS_SIGNAL_X, NGS_SIGNAL_ROW_Y],
-  [NGS_SIGNAL_WELL_X, NGS_SIGNAL_ROW_Y],
-  [NGS_SIGNAL_WELL_X, NGS_INDICATOR_AT[1]],
-  [NGS_INDICATOR_AT[0] - 1.5, NGS_INDICATOR_AT[1]],
+  [NGS_X + NGS_VALVE_R + 0.15, NGS_AT.otsov],
+  [NGS_SIGNAL_X, NGS_AT.otsov],
+  [NGS_SIGNAL_X, NGS_INDICATOR_AT[1]],
+  [NGS_INDICATOR_AT[0] - 5.5, NGS_INDICATOR_AT[1]],
 ];
 
 /** Línea de señal eléctrica, fina y punteada, sin color de fluido. */
@@ -1964,7 +1975,12 @@ export function NgsBleedInlet() {
   const open = runtimeState.accessories[valveId]?.open ?? false;
   const active = open && supply.energized && supply.pressurePsi > 0;
   // Under the network: its valve symbol covers the start
-  const d = toPath([[NGS_VALVE_POSITION.x, NGS_Y], [NGS_AT.ozone - NGS_BOX.ozone / 2, NGS_Y]]);
+  const d = toPath([
+    [NGS_VALVE_POSITION.x, NGS_VALVE_POSITION.y],
+    [NGS_VALVE_POSITION.x, NGS_TOP_Y],
+    [NGS_X, NGS_TOP_Y],
+    [NGS_X, NGS_AT.ozone - NGS_BOX.ozone / 2],
+  ]);
   return (
     <g className="pointer-events-none fill-none [stroke-linecap:round]">
       <path d={d} className="stroke-sim-bg" strokeWidth={LINE.major.casing} />
@@ -1986,32 +2002,46 @@ const EXHAUST = "#d4d4d8";
 /** Temperatura a la que la ram air valve regula la salida del intercambiador (47-11). */
 const NGS_HX_OUT_C = 71;
 
-/** Flecha corta de aire de enfriamiento o de escape, en vertical (de y0 a y1). */
-function NgsAirArrow({ x, y0, y1, color, active, title }: { x: number; y0: number; y1: number; color: string; active: boolean; title: string }) {
-  const dir = Math.sign(y1 - y0);
+/** Flecha corta de aire de enfriamiento o de escape, en horizontal (de x0 a x1), cruzando la cadena. */
+function NgsAirArrow({ y, x0, x1, color, active, title }: { y: number; x0: number; x1: number; color: string; active: boolean; title: string }) {
+  const dir = Math.sign(x1 - x0);
   const stroke = active ? color : IDLE;
   return (
     <g className="pointer-events-none">
       <title>{title}</title>
-      <path d={`M ${x} ${y0} V ${y1 - dir * 0.45}`} stroke={stroke} strokeWidth="0.22" strokeDasharray="0.45 0.3" />
-      <polygon points={`${x - 0.4},${y1 - dir * 0.6} ${x + 0.4},${y1 - dir * 0.6} ${x},${y1}`} fill={stroke} />
+      <path d={`M ${x0} ${y} H ${x1 - dir * 0.35}`} stroke={stroke} strokeWidth="0.18" strokeDasharray="0.35 0.25" />
+      <polygon points={`${x1 - dir * 0.45},${y - 0.3} ${x1 - dir * 0.45},${y + 0.3} ${x1},${y}`} fill={stroke} />
     </g>
   );
 }
 
-/** Caja rotulada de un componente de la cadena (ozone converter, intercambiador, ASM). */
-function NgsBox({ x, width, glyph, children }: { x: number; width: number; glyph: ReactNode; children?: ReactNode }) {
+/** Caja de un componente de la cadena, a lo largo del flujo (ozone converter, intercambiador, ASM). */
+function NgsBox({
+  x = NGS_X,
+  y,
+  length,
+  width = NGS_BOX_WIDTH,
+  glyph,
+  children,
+}: {
+  x?: number;
+  y: number;
+  length: number;
+  width?: number;
+  glyph: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <g transform={`translate(${x} ${NGS_Y})`}>
+    <g transform={`translate(${x} ${y})`}>
       {children}
       <rect
         x={-width / 2}
-        y={-NGS_BOX_HEIGHT / 2}
+        y={-length / 2}
         width={width}
-        height={NGS_BOX_HEIGHT}
-        rx="0.35"
+        height={length}
+        rx="0.3"
         className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent"
-        strokeWidth="0.22"
+        strokeWidth="0.2"
       />
       <g className="pointer-events-none">{glyph}</g>
     </g>
@@ -2020,35 +2050,49 @@ function NgsBox({ x, width, glyph, children }: { x: number; width: number; glyph
 
 /** Panal del catalizador: ozone converter. */
 const OZONE_GLYPH = (
-  <g fill="none" stroke="#ffffff" strokeWidth="0.1" strokeLinejoin="round">
+  <g fill="none" stroke="#ffffff" strokeWidth="0.1" strokeLinejoin="round" transform="scale(0.85)">
     <path d="M -0.3 -0.52 L 0 -0.69 L 0.3 -0.52 V -0.17 L 0 0 L -0.3 -0.17 Z" />
     <path d="M -0.6 0 L -0.3 -0.17 L 0 0 V 0.35 L -0.3 0.52 L -0.6 0.35 Z" />
     <path d="M 0 0 L 0.3 -0.17 L 0.6 0 V 0.35 L 0.3 0.52 L 0 0.35 Z" />
   </g>
 );
-/** Núcleo cuadrado de flujo cruzado: intercambiador aire-aire del NGS. */
+/** Núcleo de flujo cruzado: intercambiador aire-aire del NGS. */
 const CROSSFLOW_GLYPH = (
   <g>
-    <path d="M -0.8 -0.7 H 0.8 V 0.7 H -0.8 Z" fill="none" stroke="#71717a" strokeWidth="0.09" />
-    <path d="M -0.8 -0.7 L 0.8 0.7 M -0.8 0.7 L 0.8 -0.7" stroke="#ffffff" strokeWidth="0.12" />
+    <path d="M -0.45 -1.05 H 0.45 V 1.05 H -0.45 Z" fill="none" stroke="#71717a" strokeWidth="0.08" />
+    <path d="M -0.45 -1.05 L 0.45 1.05 M -0.45 1.05 L 0.45 -1.05" stroke="#ffffff" strokeWidth="0.1" />
+  </g>
+);
+/** Haz de fibras huecas del ASM, a lo largo del flujo, en el color del NEA. */
+const ASM_GLYPH = (
+  <g>
+    {[-0.38, 0, 0.38].map((cx) => (
+      <g key={cx}>
+        <path d={`M ${cx} -4.3 V 4.3`} stroke={NEA} strokeWidth="0.08" />
+        <circle cx={cx} cy={-4.3} r="0.12" className="fill-sim-surface" stroke={NEA} strokeWidth="0.07" />
+        <circle cx={cx} cy={4.3} r="0.12" className="fill-sim-surface" stroke={NEA} strokeWidth="0.07" />
+      </g>
+    ))}
   </g>
 );
 
 /** Válvula de dos posiciones de la cadena: la barra a lo largo del ducto si está abierta. */
-function NgsValve({ x, open, title }: { x: number; open: boolean; title: string }) {
+function NgsValve({ x, y, open, title }: { x: number; y: number; open: boolean; title: string }) {
+  const k = NGS_VALVE_R * 0.7;
   return (
-    <g transform={`translate(${x} ${NGS_Y})`}>
+    <g transform={`translate(${x} ${y})`}>
       <title>{title}</title>
-      <circle r="0.85" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.22" />
-      <path d={open ? "M -0.6 0 H 0.6" : "M 0 -0.6 V 0.6"} stroke="#ffffff" strokeWidth="0.3" strokeLinecap="round" />
+      <circle r={NGS_VALVE_R} className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
+      <path d={open ? `M 0 ${-k} V ${k}` : `M ${-k} 0 H ${k}`} stroke="#ffffff" strokeWidth="0.26" strokeLinecap="round" />
     </g>
   );
 }
 
 /**
  * Cadena de acondicionamiento del NGS, la misma en los dos aviones: del aire
- * de sangrado al NEA. Termina en `NGS_NEA_OUT`; la distribución del NEA la
- * dibuja cada capa. Clic en el ASM: cicla el estado del indicador.
+ * de sangrado al NEA. Termina en `NGS_NEA_OUT` (el ASM); la high flow valve
+ * va sobre el tramo común de NEA y el resto de la distribución la dibuja cada
+ * capa. Clic en el ASM: cicla el estado del indicador.
  */
 export function NgsChain({
   operating,
@@ -2070,60 +2114,57 @@ export function NgsChain({
   const { solution } = usePneumatic();
   const bleedC = solution.nodes[PNEUMATIC_NODE.ngsShutoffValve].temperatureC;
   const next = NGS_CYCLE[(NGS_CYCLE.indexOf(status) + 1) % NGS_CYCLE.length];
-  const left = (key: keyof typeof NGS_BOX) => NGS_AT[key] - NGS_BOX[key] / 2;
-  const right = (key: keyof typeof NGS_BOX) => NGS_AT[key] + NGS_BOX[key] / 2;
+  const top = (key: keyof typeof NGS_BOX) => NGS_AT[key] - NGS_BOX[key] / 2;
+  const bottom = (key: keyof typeof NGS_BOX) => NGS_AT[key] + NGS_BOX[key] / 2;
+  const boxLeft = NGS_X - NGS_BOX_WIDTH / 2;
+  const boxRight = NGS_X + NGS_BOX_WIDTH / 2;
+  const asmRight = NGS_ASM_X + NGS_ASM_WIDTH / 2;
   const lineState = operating ? "active" : "none";
-  const segment = (x0: number, x1: number, color: string, title: string) => (
-    <FuelLine points={[[x0, NGS_Y], [x1, NGS_Y]]} color={color} state={lineState} flowing={operating} tier="minor" title={title} />
+  const line = (points: P[], color: string, title: string) => (
+    <FuelLine points={points} color={color} state={lineState} flowing={operating} tier="minor" title={title} />
   );
+  const cooled = getTemperatureColor(NGS_HX_OUT_C);
   return (
     <g data-fuel-zone="ngs">
-      {segment(right("ozone"), left("hx"), getTemperatureColor(bleedC), "NGS · aire de sangrado sin ozono hacia el intercambiador")}
-      {segment(right("hx"), left("asm"), getTemperatureColor(NGS_HX_OUT_C), `NGS · aire enfriado a ${NGS_HX_OUT_C} °C: filtro y overtemperature shutoff valve`)}
-      {segment(right("asm"), NGS_NEA_OUT[0], NEA, "NGS · NEA del ASM por la high flow valve")}
-      <NgsBox x={NGS_AT.ozone} width={NGS_BOX.ozone} glyph={OZONE_GLYPH}>
+      {line([[NGS_X, bottom("ozone")], [NGS_X, top("hx")]], getTemperatureColor(bleedC), "NGS · aire de sangrado sin ozono, por el ducto de ram air hacia el intercambiador")}
+      {line([[NGS_X, bottom("hx")], [NGS_X, NGS_RETURN_Y], [NGS_ASM_X, NGS_RETURN_Y], [NGS_ASM_X, bottom("asm")]], cooled, `NGS · aire enfriado a ${NGS_HX_OUT_C} °C: overtemperature shutoff valve y filtro, y de vuelta hacia adelante al ASM`)}
+      <NgsBox y={NGS_AT.ozone} length={NGS_BOX.ozone} glyph={OZONE_GLYPH}>
         <title>NGS · ozone converter: convierte por catálisis el ozono del aire de sangrado en oxígeno (protege las membranas del ASM)</title>
       </NgsBox>
-      <NgsAirArrow x={NGS_AT.hx} y0={NGS_Y - 3.4} y1={NGS_Y - NGS_BOX_HEIGHT / 2} color={RAM_AIR} active={operating} title="NGS · entrada de ram air al intercambiador (la ram air valve la modula)" />
-      <NgsAirArrow x={NGS_AT.hx} y0={NGS_Y + NGS_BOX_HEIGHT / 2} y1={NGS_Y + 2.8} color={EXHAUST} active={operating} title="NGS · escape del ram air del intercambiador, al exterior (lado interior trasero)" />
-      <NgsBox x={NGS_AT.hx} width={NGS_BOX.hx} glyph={CROSSFLOW_GLYPH}>
+      {/* Ram air de lado a lado, cortas: a los costados están el ducto del pack y el ASM */}
+      <NgsAirArrow y={NGS_AT.hx} x0={boxRight + 0.6} x1={boxRight} color={RAM_AIR} active={operating} title="NGS · entrada de ram air al intercambiador (la ram air valve la modula)" />
+      <NgsAirArrow y={NGS_AT.hx} x0={boxLeft} x1={boxLeft - 0.6} color={EXHAUST} active={operating} title="NGS · escape del ram air del intercambiador, al ducto de ram air" />
+      <NgsBox y={NGS_AT.hx} length={NGS_BOX.hx} glyph={CROSSFLOW_GLYPH}>
         <title>{`NGS · heat exchanger aire-aire: el ram air enfría el sangrado a ${NGS_HX_OUT_C} °C`}</title>
       </NgsBox>
-      <g transform={`translate(${NGS_AT.filter} ${NGS_Y})`}>
-        <title>NGS · filtro coalescente: retiene partículas, aceite y agua antes del ASM (presostato diferencial de filtro tapado)</title>
-        <FilterGlyph clogged={false} />
-      </g>
       <NgsValve
-        x={NGS_AT.otsov}
+        x={NGS_X}
+        y={NGS_AT.otsov}
         open={operating}
         title={`NGS · overtemperature shutoff valve: cierra si el aire llega demasiado caliente al ASM (termocontacto de respaldo a 138 °C) · ${operating ? "abierta" : "cerrada"}`}
       />
-      <NgsAirArrow x={NGS_AT.asm + 0.8} y0={NGS_Y + NGS_BOX_HEIGHT / 2} y1={NGS_Y + 2.8} color={EXHAUST} active={operating} title="NGS · escape del ASM al exterior: aire enriquecido en oxígeno, CO₂ y agua" />
+      <g transform={`translate(${NGS_X} ${NGS_AT.filter}) scale(0.78)`}>
+        <title>NGS · filtro coalescente: retiene partículas, aceite y agua antes del ASM (presostato diferencial de filtro tapado)</title>
+        <FilterGlyph clogged={false} />
+      </g>
+      <NgsAirArrow y={NGS_AT.asm} x0={asmRight} x1={asmRight + 1.15} color={EXHAUST} active={operating} title="NGS · escape del ASM: aire enriquecido en oxígeno, CO₂ y agua, al ducto de ram air" />
       <g data-sensor-id={sensorId} {...controlProps(`Nitrogen generation system: ${NGS_TEXT[status]}`, onCycle)}>
-        <NgsBox
-          x={NGS_AT.asm}
-          width={NGS_BOX.asm}
-          glyph={
-            // Haz de fibras huecas, en el color del NEA
-            <g>
-              <path d="M -1.3 -0.55 H 1.3 M -1.3 0 H 1.3 M -1.3 0.55 H 1.3" stroke={NEA} strokeWidth="0.1" />
-              {[-1.3, 1.3].flatMap((cx) => [-0.55, 0, 0.55].map((cy) => <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="0.15" className="fill-sim-surface" stroke={NEA} strokeWidth="0.08" />))}
-            </g>
-          }
-        >
-          <title>{`NGS · air separation module (membranas de fibra hueca): separa el aire en NEA y aire enriquecido en oxígeno
+        <NgsBox x={NGS_ASM_X} y={NGS_AT.asm} length={NGS_BOX.asm} width={NGS_ASM_WIDTH} glyph={ASM_GLYPH}>
+          <title>{`NGS · air separation module (membranas de fibra hueca): el aire entra por atrás y sale como NEA por adelante; el aire enriquecido en oxígeno sale por el costado
 ${note}
 Estado: ${operating ? "FUNCIONANDO" : "apagado"}
 Indicador: ${NGS_TEXT[status]} (clic para pasar a ${NGS_TEXT[next]})`}</title>
-          <rect x={-NGS_BOX.asm / 2 - 0.4} y={-NGS_BOX_HEIGHT / 2 - 0.4} width={NGS_BOX.asm + 0.8} height={NGS_BOX_HEIGHT + 0.8} fill="transparent" />
+          <rect x={-NGS_ASM_WIDTH / 2 - 0.4} y={-NGS_BOX.asm / 2 - 0.4} width={NGS_ASM_WIDTH + 0.8} height={NGS_BOX.asm + 0.8} fill="transparent" />
         </NgsBox>
       </g>
       <NgsValve
-        x={NGS_AT.hfv}
+        x={NEA_DOWN_X}
+        y={NGS_AT.hfv}
         open={operating}
         title={`NGS · high flow valve: caudal bajo en ascenso y crucero, alto en descenso · ${operating ? (highFlow ? "CAUDAL ALTO" : "caudal bajo") : "sin caudal"}`}
       />
-      <TinyLabel x={(NGS_AT.filter + NGS_AT.otsov) / 2} y={NGS_Y + 2.2}>
+      {/* Rótulo arriba, junto al ozone converter: a los costados de las columnas no hay lugar */}
+      <TinyLabel x={boxRight + 0.5} y={NGS_AT.ozone + 0.7} anchor="start">
         NGS
       </TinyLabel>
     </g>
