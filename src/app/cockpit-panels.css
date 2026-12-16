@@ -426,6 +426,18 @@
 .mode-lights .ap-placard {
   margin-left: 3px;
 }
+/* Rediseño del TP6: seis luces (con DIFF PRESS y CABIN RATE) en el mismo ancho */
+.mode-lights.mode-lights-redesign {
+  left: 8px;
+}
+.mode-lights.mode-lights-redesign .ap-placard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  width: 52px;
+  font-size: 8.5px;
+}
 .control-divider {
   position: absolute;
   top: 57px;
@@ -2956,4 +2968,35 @@
 }
 .fueling-panel.tp5 .fueling-tanks {
   grid-template-columns: repeat(4, 1fr);
+}
+
+/* TAKEOFF CONFIG y CABIN ALTITUDE frente a cada piloto */
+.cabin-altitude-warning-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  background: #3a3f45;
+  border-width: 2px;
+}
+.cabin-altitude-warning-panel .ap-placard {
+  min-width: 132px;
+  padding: 6px 8px;
+  font-size: 22px;
+}
+
+/* Oxígeno de pasajeros, overhead trasero */
+.oxygen-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.oxygen-title,
+.oxygen-label {
+  font: 700 18px monospace;
+}
+.oxygen-panel .ap-placard {
+  min-width: 120px;
+  font-size: 20px;
 }

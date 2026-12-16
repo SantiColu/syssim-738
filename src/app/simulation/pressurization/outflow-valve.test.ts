@@ -27,8 +27,7 @@ describe("outflow valve", () => {
     });
   });
 
-  it.each(["AUTO", "ALTN"] as const)("in %s drives fully open on the ground, ignoring the switch", (mode) => {
-    expect(stepOutflowValve(0.5, { mode, switchPosition: "CLOSE" }, quarter)).toBeCloseTo(0.75);
-    expect(stepOutflowValve(1, { mode, switchPosition: "OFF" }, quarter)).toBe(1);
+  it.each(["AUTO", "ALTN"] as const)("in %s the manual motor ignores the switch", (mode) => {
+    expect(stepOutflowValve(0.5, { mode, switchPosition: "CLOSE" }, quarter)).toBe(0.5);
   });
 });

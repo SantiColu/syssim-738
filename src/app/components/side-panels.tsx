@@ -10,6 +10,7 @@ import { TANK_CAPACITY_KG, type TankId } from "../simulation/fuel/fuel-system";
 import { useFuelTp5 } from "../simulation/fuel-tp5/fuel-tp5-context";
 import { TP5_TANK_CAPACITY_KG, TP5_TANK_INFO, type Tp5TankId } from "../simulation/fuel-tp5/fuel-system-tp5";
 import { usePneumatic } from "../simulation/pneumatic/pneumatic-context";
+import { PRESSURIZATION_TIME_SCALES, usePressurization } from "../simulation/pressurization/pressurization-context";
 import { FlightPhaseSection } from "./flight-profile";
 import { FUEL } from "./fuel-system-layer";
 import { useGroundCart } from "./pack-mockup-layer";
@@ -43,6 +44,7 @@ export function SidePanels() {
           <SourcesSection />
         </Section>
         <FuelSection />
+        <PressurizationSection />
       </SidePanelShell>
       <SidePanelShell id="faults" title="FAILURES" label="Fallas activas">
         <FaultsSection />
@@ -388,6 +390,85 @@ function FuelSection() {
           ))}
         </div>
       </div>
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Presurización: altitudes, presión diferencial y altitud de crucero del avión
+
+const formatFeet = (feet: number) => `${Math.round(feet).toLocaleString("es-AR")} ft`;
+const PRESSURIZATION_CAUTION_LABEL = {
+  "auto-fail": "AUTO FAIL",
+  "off-sched": "OFF SCHED DESCENT",
+  "diff-press": "DIFF PRESS",
+  "cabin-rate": "CABIN RATE",
+} as const;
+
+function Readout({ label, value, alert = false }: { label: string; value: string; alert?: boolean }) {
+  return (
+    <div className="flex flex-col border border-sim-border-subtle px-1.5 py-1">
+      <span className="text-[7px] tracking-[0.12em] text-sim-text-label">{label}</span>
+      <span className={`text-[9px] tabular-nums ${alert ? "text-amber-300" : "text-sim-text-strong"}`}>{value}</span>
+    </div>
+  );
+}
+
+function PressurizationSection() {
+  const { state, indications: i, dispatch, timeScale, setTimeScale } = usePressurization();
+  const nextTimeScale = PRESSURIZATION_TIME_SCALES[(PRESSURIZATION_TIME_SCALES.indexOf(timeScale) + 1) % PRESSURIZATION_TIME_SCALES.length];
+  const cruiseStep = 1000;
+  const inhibited = i.inhibitedCautions.map((id) => PRESSURIZATION_CAUTION_LABEL[id]);
+  return (
+    <Section
+      title="PRESSURIZATION"
+      aside={
+        <button
+          type="button"
+          onClick={() => setTimeScale(nextTimeScale)}
+          title={`Velocidad del vuelo: ×${timeScale} (el avión sube y baja, y la cabina lo sigue; el interruptor de la outflow en MAN no se acelera). Click para pasar a ×${nextTimeScale}`}
+          className={`h-5 cursor-pointer border px-1.5 text-[8px] tabular-nums tracking-[0.12em] ${
+            timeScale > 1 ? "border-sim-accent/50 bg-sim-accent/15 text-sim-text-strong" : "border-sim-border text-sim-text-muted hover:text-sim-text"
+          }`}
+        >
+          FLIGHT ×{timeScale}
+        </button>
+      }
+    >
+      <div className="grid grid-cols-4 gap-1">
+        <Readout label="AIRCRAFT" value={formatFeet(i.aircraftAltFt)} />
+        <Readout label="CABIN" value={formatFeet(Math.max(0, i.cabinAltFt))} alert={i.cabinAltitudeLight} />
+        <Readout label="DIFF PRESS" value={`${i.diffPsi.toFixed(2).replace(".", ",")} psi`} alert={i.diffPsi > 8.75} />
+        <Readout label="CABIN RATE" value={`${Math.round(i.cabinRateFpm / 10) * 10} ft/min`} />
+        <Readout label="OUTFLOW" value={`${Math.round(i.outflowPosition * 100)} %`} />
+        <Readout label="CONTROL" value={state.mode === "MAN" ? "MAN" : i.controllerInControl ? `CPC ${i.controllerInControl}` : "—"} alert={state.mode !== "MAN" && i.controllerInControl === null} />
+        <Readout label="PACKS" value={`${i.flows.inflow.toFixed(2).replace(".", ",")} kg/s`} />
+        <Readout label="RELIEF" value={i.reliefOpening > 0 ? `${Math.round(i.reliefOpening * 100)} %` : i.negativeReliefOpening > 0 ? "NEG" : "—"} alert={i.reliefOpening > 0 || i.negativeReliefOpening > 0} />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <span className="text-[8px] tracking-[0.1em] text-sim-text-label" title="Altitud de crucero real del avión, aparte de FLT ALT del panel (que puede cargarse mal)">
+          CRZ ALT
+        </span>
+        <StepButton sign={-1} label={`Bajar ${cruiseStep} ft la altitud de crucero`} onClick={() => dispatch({ type: "setCruiseAlt", altFt: state.cruiseAltFt - cruiseStep })} />
+        <span className="min-w-16 text-center text-[9px] tabular-nums text-sim-text-strong">FL{String(Math.round(state.cruiseAltFt / 100)).padStart(3, "0")}</span>
+        <StepButton sign={1} label={`Subir ${cruiseStep} ft la altitud de crucero`} onClick={() => dispatch({ type: "setCruiseAlt", altFt: state.cruiseAltFt + cruiseStep })} />
+        {i.passOxyLight && (
+          <button
+            type="button"
+            onClick={() => dispatch({ type: "resetMasks" })}
+            title="Rearmar el sistema de oxígeno de pasajeros (mantenimiento). Sólo con la cabina debajo de 14 000 ft"
+            className="ml-auto h-5 cursor-pointer border border-sim-border px-1.5 text-[8px] tracking-[0.12em] text-sim-text-muted hover:bg-sim-bg hover:text-sim-text-strong"
+          >
+            RESET PASS OXY
+          </button>
+        )}
+      </div>
+      {i.inhibition && (
+        <p className="mt-1.5 text-[8px] text-sim-text-muted">
+          Inhibición de {i.inhibition === "takeoff" ? "despegue" : "aterrizaje"} (TP6)
+          {inhibited.length ? ` · guardadas: ${inhibited.join(", ")}` : ""}
+        </p>
+      )}
     </Section>
   );
 }

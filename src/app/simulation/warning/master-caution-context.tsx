@@ -13,6 +13,8 @@ import {
   type ProbeId,
   type WindowHeatSwitches,
 } from "../pneumatic/pneumatic-context";
+import { usePressurization } from "../pressurization/pressurization-context";
+import type { PressurizationIndications } from "../pressurization/pressurization";
 import {
   getMasterCautionLights,
   updateAcknowledged,
@@ -25,13 +27,14 @@ const PROBES = Object.keys(PROBE_SYSTEM_MAP) as ProbeId[];
 
 /**
  * Amber lights currently illuminated, grouped by system annunciator as in
- * FCOM 15.20.3-4. Only lights the simulator models are listed: AUTO FAIL, OFF
- * SCHED DESCENT and EQUIP COOLING OFF never illuminate yet.
+ * FCOM 15.20.3-4. Only lights the simulator models are listed: EQUIP COOLING
+ * OFF never illuminates yet.
  */
 function getActiveCautions(
   pneumatic: PneumaticContextValue,
   fire: FireIndications,
   fuel: FuelCaution[],
+  pressurization: PressurizationIndications,
 ): CautionSource[] {
   const lights: [string, SystemAnnunciator, boolean][] = [
     // AIR COND
@@ -57,6 +60,14 @@ function getActiveCautions(
         pneumatic.ductOverheat[zone],
       ],
     ),
+    // Presurización: AUTO FAIL y OFF SCHED DESCENT (FCOM 2.40), y en el
+    // rediseño del TP6 DIFF PRESS y CABIN RATE, después de la inhibición por fase
+    ["press-auto-fail", "AIR COND", pressurization.cautions["auto-fail"]],
+    ["press-off-sched", "AIR COND", pressurization.cautions["off-sched"]],
+    ["press-diff-press", "AIR COND", pressurization.cautions["diff-press"]],
+    ["press-cabin-rate", "AIR COND", pressurization.cautions["cabin-rate"]],
+    // PASS OXY ON, en el panel de oxígeno (FCOM 15.20.4)
+    ["pass-oxy-on", "OVERHEAD", pressurization.passOxyLight],
     // ANTI-ICE
     ...WINDOWS.map((window): [string, SystemAnnunciator, boolean] => [
       `window-overheat-${window}`,
@@ -104,7 +115,11 @@ export function MasterCautionProvider({ children }: { children: React.ReactNode 
   const pneumatic = usePneumatic();
   const { indications: fire, dispatch: dispatchFire } = useFire();
   const { cautions: fuel } = useActiveFuel();
-  const active = useMemo(() => getActiveCautions(pneumatic, fire, fuel), [pneumatic, fire, fuel]);
+  const { indications: pressurization, dispatch: dispatchPressurization } = usePressurization();
+  const active = useMemo(
+    () => getActiveCautions(pneumatic, fire, fuel, pressurization),
+    [pneumatic, fire, fuel, pressurization],
+  );
   const activeKey = active.map(({ id }) => id).join("|");
 
   // Cautions reset with MASTER CAUTION, forgotten when their light goes out;
@@ -126,14 +141,18 @@ export function MasterCautionProvider({ children }: { children: React.ReactNode 
         isAnnunciatorPanelPressed || lights.annunciators.has(annunciator),
       isFireWarnLit: fire.fireWarnLit,
       pushFireWarn: () => dispatchFire({ type: "pushFireWarn" }),
-      pushMasterCaution: () => setAcknowledged(active.map(({ id }) => id)),
+      pushMasterCaution: () => {
+        setAcknowledged(active.map(({ id }) => id));
+        // Las precauciones guardadas durante una inhibición se borran al reconocerlas
+        dispatchPressurization({ type: "acknowledgeLatched" });
+      },
       pressAnnunciatorPanel: () => setAnnunciatorPanelPressed(true),
       releaseAnnunciatorPanel: () => {
         setAnnunciatorPanelPressed(false);
         setAcknowledged([]);
       },
     };
-  }, [active, acknowledged, isAnnunciatorPanelPressed, fire.fireWarnLit, dispatchFire]);
+  }, [active, acknowledged, isAnnunciatorPanelPressed, fire.fireWarnLit, dispatchFire, dispatchPressurization]);
 
   return (
     <MasterCautionContext.Provider value={value}>

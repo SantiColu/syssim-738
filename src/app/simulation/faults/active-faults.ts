@@ -7,9 +7,10 @@ import { MOTOR_VALVES, PUMPS, type NgsStatus } from "../fuel/fuel-system";
 import { useFuelTp5 } from "../fuel-tp5/fuel-tp5-context";
 import { TP5_DETECTORS, TP5_MOTOR_VALVES, TP5_PUMPS } from "../fuel-tp5/fuel-system-tp5";
 import { usePneumatic } from "../pneumatic/pneumatic-context";
+import { usePressurization } from "../pressurization/pressurization-context";
 
 /** Sistema al que pertenece una falla, para agruparlas en el panel. */
-export type FaultSystem = "FUEL" | "FIRE" | "PNEUMATIC" | "ECS" | "ANTI-ICE" | "WINDOW / PROBE HEAT";
+export type FaultSystem = "FUEL" | "FIRE" | "PNEUMATIC" | "ECS" | "PRESSURIZATION" | "ANTI-ICE" | "WINDOW / PROBE HEAT";
 
 export interface ActiveFault {
   id: string;
@@ -19,7 +20,7 @@ export interface ActiveFault {
   clear: () => void;
 }
 
-export const FAULT_SYSTEMS: FaultSystem[] = ["FUEL", "FIRE", "PNEUMATIC", "ECS", "ANTI-ICE", "WINDOW / PROBE HEAT"];
+export const FAULT_SYSTEMS: FaultSystem[] = ["FUEL", "FIRE", "PNEUMATIC", "ECS", "PRESSURIZATION", "ANTI-ICE", "WINDOW / PROBE HEAT"];
 
 const ENGINE_LABEL = { eng1: "ENG 1", eng2: "ENG 2" } as const;
 const VALVE_LABEL: Record<string, string> = {
@@ -35,6 +36,7 @@ const VALVE_LABEL: Record<string, string> = {
 const NGS_LABEL: Record<NgsStatus, string> = { operational: "", degraded: "NGS degradado", inoperative: "NGS inoperativo" };
 const LOOP_STATE_LABEL = { overheat: "sobretemperatura", fire: "fuego", failed: "falla del lazo", smoke: "humo" } as const;
 const ZONE_LABEL = { flightDeck: "cabina de vuelo", fwdCab: "cabina delantera", aftCab: "cabina trasera" } as const;
+const LEAK_LABEL = { small: "Fuga de presión chica (sello de puerta)", large: "Fuga de presión grande (ventana)" } as const;
 const WINDOW_LABEL = { sideL: "lateral izquierda", fwdL: "frontal izquierda", fwdR: "frontal derecha", sideR: "lateral derecha" } as const;
 
 /**
@@ -50,6 +52,7 @@ export function useActiveFaults(): ActiveFault[] {
   const tp5 = useFuelTp5();
   const fire = useFire();
   const pneumatic = usePneumatic();
+  const pressurization = usePressurization();
   const faults: ActiveFault[] = [];
   const add = (system: FaultSystem, id: string, label: string, clear: () => void) => faults.push({ id: `${system}:${id}`, system, label, clear });
 
@@ -127,6 +130,19 @@ export function useActiveFaults(): ActiveFault[] {
   (Object.keys(p.ductOverheat) as (keyof typeof ZONE_LABEL)[]).forEach((zone) => {
     if (p.ductOverheat[zone]) add("ECS", `duct-${zone}`, `Sobretemperatura de ducto · ${ZONE_LABEL[zone]}`, () => p.toggleDuctOverheat(zone));
   });
+  // Presurización
+  const { state: ps, dispatch: pressDispatch } = pressurization;
+  ([1, 2] as const).forEach((controller) => {
+    if (ps.controllerFailed[controller])
+      add("PRESSURIZATION", `controller-${controller}`, `Controlador de presión de cabina ${controller} fallado`, () =>
+        pressDispatch({ type: "setControllerFailed", controller, failed: false }),
+      );
+  });
+  if (ps.autoMotorFailed)
+    add("PRESSURIZATION", "auto-motor", "Motor automático de la outflow fallado", () => pressDispatch({ type: "setAutoMotorFailed", failed: false }));
+  if (ps.outflowJammed) add("PRESSURIZATION", "outflow-jam", "Outflow valve trabada", () => pressDispatch({ type: "setOutflowJammed", jammed: false }));
+  if (ps.leak !== "none") add("PRESSURIZATION", "leak", LEAK_LABEL[ps.leak], () => pressDispatch({ type: "setLeak", leak: "none" }));
+
   (["eng1", "eng2"] as const).forEach((engine) => {
     if (p.cowlOverpressure[engine]) add("ANTI-ICE", `cowl-${engine}`, `Sobrepresión del cowl anti-ice ${ENGINE_LABEL[engine]}`, () => p.setCowlOverpressure(engine, false));
   });

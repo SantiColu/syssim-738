@@ -8,6 +8,7 @@ import { FireProvider } from "./simulation/fire/fire-context";
 import { FuelProvider } from "./simulation/fuel/fuel-context";
 import { FuelTp5Provider } from "./simulation/fuel-tp5/fuel-tp5-context";
 import { PneumaticProvider } from "./simulation/pneumatic/pneumatic-context";
+import { PressurizationProvider } from "./simulation/pressurization/pressurization-context";
 import { MasterCautionProvider } from "./simulation/warning/master-caution-context";
 
 export default function Home() {
@@ -17,6 +18,7 @@ export default function Home() {
       <FuelProvider>
       <FuelTp5Provider>
         <PneumaticProvider>
+        <PressurizationProvider>
           <MasterCautionProvider>
             <SystemTabProvider>
               <main className="flex h-dvh min-h-screen flex-col overflow-y-auto bg-sim-bg bg-[linear-gradient(var(--color-sim-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-sim-grid)_1px,transparent_1px)] bg-size-[20px_20px] font-sim-sans text-[10px]/[1.25] tracking-[0.045em] lg:landscape:overflow-hidden">
@@ -53,6 +55,7 @@ export default function Home() {
               </main>
             </SystemTabProvider>
           </MasterCautionProvider>
+        </PressurizationProvider>
         </PneumaticProvider>
       </FuelTp5Provider>
       </FuelProvider>

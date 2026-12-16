@@ -1,10 +1,32 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
+import { usePressurization } from "../../simulation/pressurization/pressurization-context";
 import {
   gaugeCoord,
   Screw,
 } from "./panel-parts";
+
+/** Interpolación lineal por tramos de una escala de instrumento. */
+function scaleAngle(points: readonly (readonly [number, number])[], value: number): number {
+  const v = Math.max(points[0][0], Math.min(points[points.length - 1][0], value));
+  const i = Math.max(1, points.findIndex(([x]) => x >= v));
+  const [x0, a0] = points[i - 1];
+  const [x1, a1] = points[i];
+  return a0 + ((v - x0) / (x1 - x0)) * (a1 - a0);
+}
+
+// Ángulos de las escalas (0° arriba, horario), como los de las marcas
+const CABIN_ALT_SCALE = [[0, 0], [25, 190], [40, 282], [50, 325]] as const;
+const DIFF_PRESS_DEG_PER_PSI = 31.5;
+// Velocidad vertical: 0 a las 9 en punto, subida hacia arriba; la bajada es su espejo
+const CLIMB_SCALE = [[0, -90], [0.5, -56], [1, -16], [2, 36], [3, 66], [3.95, 88]] as const;
+
+/** Aguja que apunta hacia +x, girada a `rotate` grados alrededor del centro del dial. */
+const needleStyle = (rotate: number): CSSProperties => ({
+  transform: `translate(100px, 100px) rotate(${rotate}deg)`,
+  transition: "transform 0.2s linear",
+});
 
 export function PolarTick({
   angle,
@@ -62,7 +84,7 @@ export function PolarLabel({
   );
 }
 
-export function CabinPressureGauge() {
+export function CabinPressureGauge({ cabinAltFt = 0, diffPsi = 0 }: { cabinAltFt?: number; diffPsi?: number }) {
   // Outer Scale: DIFF PRESS 0 to 10 PSI (31.5 deg per 1 PSI unit, spanning 315 deg total)
   const outerLabels = [
     { n: "0", angle: 0 },
@@ -307,9 +329,9 @@ export function CabinPressureGauge() {
         X 1000 FEET
       </text>
 
-      {/* 1. Long Needle (Cabin Altitude Needle - pointing to ~25.5k ft at angle ~235°) */}
+      {/* 1. Long Needle: differential pressure on the outer scale, 0 to 10 psi */}
       {/* Rectangular body tapering to a trapezoidal tip, extending near the white circle */}
-      <g transform="translate(100, 100) rotate(235)">
+      <g style={needleStyle(Math.max(0, Math.min(10, diffPsi)) * DIFF_PRESS_DEG_PER_PSI - 90)}>
         <polygon
           points="-12,2.5 -12,-2.5 45,-2.5 61,-0.8 61,0.8 45,2.5"
           fill="#ffffff"
@@ -318,9 +340,9 @@ export function CabinPressureGauge() {
         />
       </g>
 
-      {/* 2. Short Wedge Needle (Differential Pressure Needle - pointing to ~0 PSI / ~3 o'clock) */}
+      {/* 2. Short Wedge Needle: cabin altitude on the inner scale, stopped at zero */}
       {/* Trapezoidal shape, wide base, narrow flat tip */}
-      <g transform="translate(100, 100) rotate(90)">
+      <g style={needleStyle(scaleAngle(CABIN_ALT_SCALE, cabinAltFt / 1000) - 90)}>
         <polygon
           points="0,-5.5 36,-1 36,1 0,5.5"
           fill="#ffffff"
@@ -345,7 +367,9 @@ export function CabinPressureGauge() {
   );
 }
 
-export function CabinClimbGauge() {
+export function CabinClimbGauge({ rateFpm = 0 }: { rateFpm?: number }) {
+  const climbAngle = scaleAngle(CLIMB_SCALE, Math.abs(rateFpm) / 1000) + 90;
+  const needleRotate = rateFpm >= 0 ? climbAngle : -climbAngle;
   // Upper climb ticks (from 0 up to 4.0) - major ticks extend OUTWARDS
   const upTicks = [
     // 0 to .5 (5 steps)
@@ -614,11 +638,13 @@ export function CabinClimbGauge() {
         </textPath>
       </text>
 
-      {/* Needle: White Tail Block on right */}
-      <rect x="100" y="95" width="23" height="10" fill="#ffffff" />
-
-      {/* Needle: White Tapered Pointer on left */}
-      <polygon points="100,96 38,98.5 38,101.5 100,104" fill="#ffffff" />
+      {/* Needle, drawn at zero (pointing left) and turned by the cabin rate */}
+      <g style={needleStyle(needleRotate)}>
+        {/* White Tail Block on right */}
+        <rect x="0" y="-5" width="23" height="10" fill="#ffffff" />
+        {/* White Tapered Pointer on left */}
+        <polygon points="0,-4 -62,-1.5 -62,1.5 0,4" fill="#ffffff" />
+      </g>
 
       {/* Center Hub Cap (disc with metallic grey ring) */}
       <circle
@@ -634,6 +660,7 @@ export function CabinClimbGauge() {
 }
 
 export function CabinAltitudePanel() {
+  const { indications, dispatch } = usePressurization();
   return (
     <section
       className="aircraft-panel cabin-altitude-panel"
@@ -642,7 +669,7 @@ export function CabinAltitudePanel() {
       <div className="cabin-gauges">
         <div className="cabin-main-bezel" />
         <div className="cabin-climb-bezel" />
-        <CabinPressureGauge />
+        <CabinPressureGauge cabinAltFt={indications.cabinAltFt} diffPsi={indications.diffPsi} />
         <div className="pressure-note">
           PRESS DIFF
           <br />
@@ -652,7 +679,7 @@ export function CabinAltitudePanel() {
           <br />
           .125 PSI
         </div>
-        <CabinClimbGauge />
+        <CabinClimbGauge rateFpm={indications.cabinRateFpm} />
       </div>
       <div className="horn-column">
         <span>
@@ -665,7 +692,13 @@ export function CabinAltitudePanel() {
         <button
           className="horn-cutout"
           aria-label="ALT HORN CUTOUT"
+          title={
+            indications.aural
+              ? `ALT HORN CUTOUT: silencia ${indications.aural === "voice" ? "la voz «CABIN ALTITUDE»" : "la bocina"}; la luz sigue hasta que la cabina baja de 10 000 ft`
+              : "ALT HORN CUTOUT: silencia el aviso sonoro de altitud de cabina"
+          }
           type="button"
+          onClick={() => dispatch({ type: "silenceAural" })}
         />
       </div>
       <Screw className="s1" />

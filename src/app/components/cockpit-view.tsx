@@ -4,6 +4,8 @@ import { useRef, type ComponentType } from "react";
 import {
   CabinAltitudeControlPanel,
   CabinAltitudePanel,
+  CabinAltitudeWarningPanel,
+  OxygenPanel,
   CargoFirePanel,
   EngineStartLevers,
   EquipmentCoolingPanel,
@@ -101,6 +103,11 @@ const COCKPIT_PANELS: CockpitPanelSlot[] = [
   // Master FIRE WARN / MASTER CAUTION and system annunciators on the glareshield wings
   { id: "warning-capt", Panel: CaptainWarningPanel, x: 482, y: 2540, width: 256, height: 77, panelWidth: 512, panelHeight: 154, scale: 0.5 },
   { id: "warning-fo", Panel: FirstOfficerWarningPanel, x: 2626, y: 2540, width: 256, height: 77, panelWidth: 512, panelHeight: 154, scale: 0.5 },
+  // TAKEOFF CONFIG / CABIN ALTITUDE lights under each pilot's clock
+  { id: "cabin-altitude-warning-capt", Panel: CabinAltitudeWarningPanel, x: 210, y: 3221, width: 172, height: 56, panelWidth: 344, panelHeight: 112, scale: 0.5 },
+  { id: "cabin-altitude-warning-fo", Panel: CabinAltitudeWarningPanel, x: 2979, y: 3221, width: 172, height: 56, panelWidth: 344, panelHeight: 112, scale: 0.5 },
+  // Passenger oxygen panel on the aft overhead (svg_35)
+  { id: "oxygen", Panel: OxygenPanel, x: 1616, y: 396, width: 140, height: 113, panelWidth: 280, panelHeight: 226, scale: 0.5 },
   // Engine start levers below the thrust levers, between the parking brake and the stab trim cutout switches
   { id: "start-levers", Panel: EngineStartLevers, x: 1624, y: 4250, width: 116, height: 164, panelWidth: 145, panelHeight: 205, scale: 0.8 },
   // Overheat/fire protection panel at the top of the aft pedestal

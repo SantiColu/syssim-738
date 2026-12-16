@@ -4,9 +4,12 @@ import { createContext, useContext, useState } from "react";
 
 /**
  * Which airplane the simulator shows. "original" is the 737-800 as built;
- * "tp5" swaps in the fuel system redesigned in TP5 (Sistemas y equipos de
- * aeronaves, UNLP 2026): alternative B, four integral tanks. Every other
- * system is the same in both.
+ * "tp5" (REDISEÑO) swaps in the systems redesigned in Sistemas y equipos de
+ * aeronaves (UNLP 2026): the TP5 fuel system (alternative B, four integral
+ * tanks) and the TP6 cabin pressurization (single differential pressure
+ * limit, DIFF PRESS and CABIN RATE cautions, voice warning, inhibition by
+ * flight phase, relief valves under the nose). Every other system is the same
+ * in both.
  */
 export type AircraftVariant = "original" | "tp5";
 
@@ -15,7 +18,8 @@ export const AIRCRAFT_VARIANTS: { id: AircraftVariant; label: string; descriptio
   {
     id: "tp5",
     label: "REDISEÑO",
-    description: "Rediseño del TP5 (alternativa B): 2 tanques interiores de alimentación y 2 exteriores de transferencia",
+    description:
+      "Rediseños del TP5 (combustible, alternativa B: 2 tanques interiores de alimentación y 2 exteriores de transferencia) y del TP6 (presurización)",
   },
 ];
 

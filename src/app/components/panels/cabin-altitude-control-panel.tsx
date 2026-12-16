@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
-import { useOutflowValve } from "../../simulation/pressurization/outflow-valve-store";
 import type { OutflowSwitch, PressurizationMode } from "../../simulation/pressurization/outflow-valve";
+import { usePressurization } from "../../simulation/pressurization/pressurization-context";
 import {
   Screw,
   Placard,
@@ -108,11 +108,14 @@ const MODES: PressurizationMode[] = ["AUTO", "ALTN", "MAN"];
 const VALVE_SWITCH_WHEEL_HOLD_MS = 300;
 
 export function CabinAltitudeControlPanel() {
-  const { mode: currentMode, switchPosition: valvePos, position: valvePosition, setMode, setSwitch } = useOutflowValve();
+  const { state, indications, dispatch } = usePressurization();
+  const { mode: currentMode, outflowSwitch: valvePos, outflowPosition: valvePosition, fltAltFt: fltAlt, landAltFt: landAlt } = state;
+  const setMode = (mode: PressurizationMode) => dispatch({ type: "setMode", mode });
+  const setSwitch = (position: OutflowSwitch) => dispatch({ type: "setOutflowSwitch", position });
+  // El rediseño del TP6 agrega DIFF PRESS y CABIN RATE a la fila de luces
+  const redesign = state.design === "redesign";
   const modeIndex = MODES.indexOf(currentMode);
   const wheelRelease = useRef<number | null>(null);
-  const [fltAlt, setFltAlt] = useState<number>(10000);
-  const [landAlt, setLandAlt] = useState<number>(500);
   const [fltKnobAngle, setFltKnobAngle] = useState<number>(0);
   const [landKnobAngle, setLandKnobAngle] = useState<number>(0);
 
@@ -129,16 +132,14 @@ export function CabinAltitudeControlPanel() {
   const handleFltWheel = (direction: number) => {
     // direction > 0 (scroll up) -> +500 ft
     // direction < 0 (scroll down) -> -500 ft
-    setFltAlt((prev) => Math.max(0, Math.min(42000, prev + direction * 500)));
+    dispatch({ type: "setFltAlt", altFt: fltAlt + direction * 500 });
     setFltKnobAngle((prev) => prev + direction * 20);
   };
 
   const handleLandWheel = (direction: number) => {
     // direction > 0 (scroll up) -> +50 ft
     // direction < 0 (scroll down) -> -50 ft
-    setLandAlt((prev) =>
-      Math.max(-1000, Math.min(14000, prev + direction * 50)),
-    );
+    dispatch({ type: "setLandAlt", altFt: landAlt + direction * 50 });
     setLandKnobAngle((prev) => prev + direction * 20);
   };
 
@@ -177,21 +178,35 @@ export function CabinAltitudeControlPanel() {
       aria-label="Cabin altitude control panel"
     >
       <div className="cabin-control-panel-content">
-        <div className="mode-lights">
-          <Placard>
+        <div className={`mode-lights${redesign ? " mode-lights-redesign" : ""}`}>
+          <Placard lit={indications.cautions["auto-fail"]}>
             AUTO
             <br />
             FAIL
           </Placard>
-          <Placard>
+          <Placard lit={indications.cautions["off-sched"]}>
             OFF SCHED
             <br />
             DESCENT
           </Placard>
-          <Placard color={currentMode === "ALTN" ? "green" : undefined}>
+          {redesign && (
+            <>
+              <Placard lit={indications.cautions["diff-press"]}>
+                DIFF
+                <br />
+                PRESS
+              </Placard>
+              <Placard lit={indications.cautions["cabin-rate"]}>
+                CABIN
+                <br />
+                RATE
+              </Placard>
+            </>
+          )}
+          <Placard color="green" lit={indications.altnLight}>
             ALTN
           </Placard>
-          <Placard color={currentMode === "MAN" ? "green" : undefined}>
+          <Placard color="green" lit={indications.manualLight}>
             MANUAL
           </Placard>
         </div>

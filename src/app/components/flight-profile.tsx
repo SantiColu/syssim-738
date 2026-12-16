@@ -6,9 +6,9 @@ import {
   FLIGHT_PHASES,
   nearestFlightPhase,
   profileAltitude,
-  profileAltitudeFt,
 } from "../simulation/flight/flight-phase";
 import { useFlightPhase } from "../simulation/flight/flight-phase-store";
+import { usePressurization } from "../simulation/pressurization/pressurization-context";
 
 // Chart in its own units; the SVG scales uniformly so the airplane keeps its shape.
 const W = 720;
@@ -96,6 +96,8 @@ function FlightProfileChart() {
   const activeInfo = FLIGHT_PHASES.find((info) => info.id === phase)!;
   const station = useAnimatedStation(activeInfo.station);
   const svgRef = useRef<SVGSVGElement>(null);
+  // El avión sube y baja hacia la altitud de cada fase (presurización)
+  const { indications } = usePressurization();
 
   const selectAt = (event: MouseEvent<SVGRectElement>) => {
     const svg = svgRef.current;
@@ -176,7 +178,7 @@ function FlightProfileChart() {
       </div>
 
       <p className="mt-1 text-[8px] text-sim-text-muted">
-        {activeInfo.description} · {formatAltitude(profileAltitudeFt(station))}
+        {activeInfo.description} · {formatAltitude(Math.round(indications.aircraftAltFt / 100) * 100)}
       </p>
     </div>
   );
