@@ -65,7 +65,7 @@ export function FuelTempGauge({ celsius }: { celsius: number }) {
           const [x, y] = point(toDeg(value), 29);
           return (
             <text key={value} x={x} y={y + 3}>
-              {value > 0 ? `+${value}` : value}
+              {value}
             </text>
           );
         })}
@@ -75,7 +75,8 @@ export function FuelTempGauge({ celsius }: { celsius: number }) {
         <text x="60" y="50" fontSize="5.5">
           TEMP
         </text>
-        <text x="60" y="88" fontSize="8">
+        {/* En el instrumento real la unidad va abajo a la izquierda, en el hueco de la escala */}
+        <text x="47" y="94" fontSize="7">
           °C
         </text>
       </g>
@@ -90,6 +91,31 @@ export function FuelTempGauge({ celsius }: { celsius: number }) {
       </g>
       <circle cx="60" cy="60" r="7" fill="#121415" stroke="#6c7276" strokeWidth="1.5" />
     </svg>
+  );
+}
+
+/** Fondo de la placa del mimic (debe coincidir con .fuel-mimic en cockpit-panels.css). */
+const MIMIC_BG = "#cfd3d5";
+
+/**
+ * Cañerías del mimic como en la placa real: canales huecos (dos trazos
+ * oscuros con el fondo claro en el medio). Primero todos los bordes y después
+ * todos los interiores, así las uniones en T quedan abiertas.
+ */
+export function MimicChannels({ paths }: { paths: string[] }) {
+  return (
+    <>
+      <g fill="none" stroke="#141414" strokeWidth="8" strokeLinejoin="miter" strokeLinecap="square">
+        {paths.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+      <g fill="none" stroke={MIMIC_BG} strokeWidth="3.6" strokeLinejoin="miter" strokeLinecap="square">
+        {paths.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+    </>
   );
 }
 
@@ -199,16 +225,23 @@ export function FuelPanel() {
       {/* White mimic plate: feed lines, crossfeed and the six pumps */}
       <div className="fuel-mimic">
         <svg className="fuel-mimic-lines" viewBox="0 0 300 310" aria-hidden="true">
-          <g fill="none" stroke="#141414" strokeWidth="6" strokeLinejoin="miter">
-            {/* Engine feed lines up the sides, joined by the crossfeed */}
-            <path d="M22 0 V214 M278 0 V214" />
-            <path d="M22 38 H124 M176 38 H278" />
-            {/* Center tank pumps */}
-            <path d="M22 70 H96 V92 M278 70 H204 V92" />
-            {/* Main tank pumps */}
-            <path d="M22 214 H112 V232 M50 214 V232" />
-            <path d="M278 214 H188 V232 M250 214 V232" />
-          </g>
+          <MimicChannels
+            paths={[
+              // Alimentación a los motores por los costados, unida por el crossfeed
+              "M22 0 V214",
+              "M278 0 V214",
+              "M22 38 H124",
+              "M176 38 H278",
+              // Bombas del central
+              "M22 70 H96 V92",
+              "M278 70 H204 V92",
+              // Bombas de los principales
+              "M22 214 H112 V232",
+              "M50 214 V232",
+              "M278 214 H188 V232",
+              "M250 214 V232",
+            ]}
+          />
         </svg>
         <span className="fp-label fuel-word cross">CROSS</span>
         <span className="fp-label fuel-word feed">FEED</span>

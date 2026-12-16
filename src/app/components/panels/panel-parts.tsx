@@ -95,3 +95,63 @@ export function ValvePositionIndicator({ position = 0 }: { position?: number }) 
     </svg>
   );
 }
+
+// Segmentos encendidos de cada dígito (a b c d e f g, sentido horario desde arriba y el del medio)
+const SEGMENTS_ON: Record<string, string> = {
+  "0": "abcdef",
+  "1": "bc",
+  "2": "abged",
+  "3": "abgcd",
+  "4": "fgbc",
+  "5": "afgcd",
+  "6": "afgedc",
+  "7": "abc",
+  "8": "abcdefg",
+  "9": "abcdfg",
+  "-": "g",
+  " ": "",
+};
+// Segmentos de un dígito de 10 x 18 (inclinado después con skew), como polígonos con punta
+const SEGMENT_PATHS: Record<string, string> = {
+  a: "M2 1 L8 1 L9 2 L8 3 L2 3 L1 2 Z",
+  b: "M9 2.5 L10 3.5 L10 8 L9 9 L8 8 L8 3.5 Z",
+  c: "M9 9.5 L10 10.5 L10 15 L9 16 L8 15 L8 10.5 Z",
+  d: "M2 15.5 L8 15.5 L9 16.5 L8 17.5 L2 17.5 L1 16.5 Z",
+  e: "M1 9.5 L2 10.5 L2 15 L1 16 L0 15 L0 10.5 Z",
+  f: "M1 2.5 L2 3.5 L2 8 L1 9 L0 8 L0 3.5 Z",
+  g: "M2 8.25 L8 8.25 L9 9.25 L8 10.25 L2 10.25 L1 9.25 Z",
+};
+
+/**
+ * Visor LED de 7 segmentos (ámbar): `text` alineado a la derecha en `digits`
+ * posiciones; los segmentos apagados quedan apenas visibles, como en un
+ * indicador real. Vacío o `null`: visor apagado.
+ */
+export function SevenSegmentDisplay({
+  text,
+  digits,
+  color = "#ff9a1f",
+  className,
+}: {
+  text: string | null;
+  digits: number;
+  color?: string;
+  className?: string;
+}) {
+  const shown = (text ?? "").slice(-digits).padStart(digits, " ");
+  const pitch = 12;
+  return (
+    <svg className={className} viewBox={`-1 0 ${digits * pitch + 1} 19`} aria-hidden="true">
+      {[...shown].map((char, i) => {
+        const on = SEGMENTS_ON[char] ?? "";
+        return (
+          <g key={i} transform={`translate(${i * pitch + 1} 0) skewX(-6)`}>
+            {Object.entries(SEGMENT_PATHS).map(([segment, d]) => (
+              <path key={segment} d={d} fill={on.includes(segment) ? color : "#2a1a08"} />
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

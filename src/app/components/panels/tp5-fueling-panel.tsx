@@ -2,7 +2,7 @@
 
 import { useFuelTp5 } from "../../simulation/fuel-tp5/fuel-tp5-context";
 import { TP5_TANK_INFO, type Tp5TankId } from "../../simulation/fuel-tp5/fuel-system-tp5";
-import { Screw } from "./panel-parts";
+import { Screw, SevenSegmentDisplay } from "./panel-parts";
 import { AircraftToggleSwitch } from "./switches";
 
 /** Tamaño intrínseco, para el popover del plan view. */
@@ -42,7 +42,7 @@ function TankColumn({ tank }: { tank: Tp5TankId }) {
       <span className="fp-label fueling-small">CLOSED</span>
       <div className="fueling-gage" role="status" title={`FUEL QTY ${label}: ${kg} kg`}>
         <span className="fueling-gage-title">FUEL QTY</span>
-        <span className="fueling-gage-value">{fueling.panelPowered ? String(kg) : ""}</span>
+        <SevenSegmentDisplay className="fueling-gage-value" text={fueling.panelPowered ? String(kg) : null} digits={5} />
         <span className="fueling-gage-unit">KG</span>
       </div>
       <span className="fp-label fueling-tank">{label}</span>

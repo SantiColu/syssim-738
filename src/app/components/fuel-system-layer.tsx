@@ -191,21 +191,54 @@ const PUMP_OUTLET: Record<PumpId, P> = {
 };
 
 // Engine supply: spar valve → along the leading edge to the strut → engine
-// fuel shutoff valve on the engine
+// fuel pump on the accessory gearbox
 const ENGINE_FUEL_LINE_X = 309;
 const STRUT_S = (380 - ENGINE_FUEL_LINE_X) / U;
-/** Engine fuel shutoff valve on the engine, and the engine fuel filter. */
-const ENGINE_VALVE: P = [ENGINE_FUEL_LINE_X, 225];
-const ENGINE_FILTER: P = [ENGINE_FUEL_LINE_X, 231.5];
-/** Fuel line inside the engine: past the filter to the shutoff valve, then to the nozzles. */
-const FILTER_TO_VALVE: P[] = [[ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] - 0.9], [ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] + 1]];
-/** Ends inside the engine core, clear of the fire detector loops (fire layer, y ≈ 216). */
-const ENGINE_NOZZLES_Y = 222;
-const VALVE_TO_NOZZLES: P[] = [[ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 1], [ENGINE_FUEL_LINE_X, ENGINE_NOZZLES_Y]];
+
+// Circuito de combustible dentro del motor (CFM56-7B; video "737 Fuel" de
+// C. Brady, 1:33:00, con la foto de la caja de accesorios), el mismo en los dos
+// aviones: bomba del motor (etapa LP) → IDG oil cooler → fuel/oil heat
+// exchanger → vuelve a la bomba por el filtro (FILTER BYPASS) → etapa HP →
+// HMU (con la engine fuel shutoff valve) → transmisor de fuel flow →
+// inyectores. El combustible servo de la HMU pasa por el servo fuel heater y
+// el sobrante de la HMU vuelve a la bomba. En planta, dentro de los loops de
+// detección de fuego (x 302–328, y 217–241) y en el hueco que dejan las otras
+// capas: el ducto del cowl anti-ice (x 303), el sensor de sobretemperatura del
+// pilón (311, 226), la fila de sangrado (y 236, x 307–320) y los íconos de
+// fuego (315,5, 230) y (317, 239,4). Las posiciones son esquemáticas.
+const ENG = {
+  pump: [ENGINE_FUEL_LINE_X, 239] as P,
+  pumpHalf: { w: 1.5, h: 1.5 },
+  /** Columna del lazo de enfriamiento (afuera de la línea principal). */
+  loopX: 305.4,
+  idgY: 233.8,
+  fohxY: 230.6,
+  loopTopY: 228.4,
+  filterY: 232.2,
+  /** Columna de la etapa HP a la HMU, y la del bypass de la HMU a la bomba. */
+  hpX: 312.8,
+  bypassX: 311.6,
+  hmuY: 232.2,
+  hmuHalf: { w: 1.6, h: 1.9 },
+  /** Servo fuel heater, pegado al costado de la HMU. */
+  heater: [316, 232.9] as P,
+  servoTapY: 234.8,
+  ffY: 228.2,
+  nozzlesY: 222,
+};
+/** Entrada a la etapa LP de la bomba del motor: ahí termina la línea que baja por el pilón. */
+export const ENGINE_PUMP_INLET: P = [ENGINE_FUEL_LINE_X, ENG.pump[1] + ENG.pumpHalf.h];
+/** Engine fuel shutoff valve (dentro de la HMU). */
+const ENGINE_VALVE: P = [ENG.hpX, ENG.hmuY + 0.5];
+/**
+ * Recorrido simplificado bomba → HMU, para la service line de la capa de
+ * fuego cuando la de combustible está apagada (pasa por la válvula).
+ */
+export const ENGINE_CORE_ROUTE: P[] = [ENG.pump, [ENG.hpX, ENG.pump[1]], [ENG.hpX, ENG.ffY]];
 const ENGINE_LINE: P[] = [
   LEFT.sparValve,
   pt(ENGINE_FUEL_LINE_X, Y(frontSparC(STRUT_S) - 0.25)),
-  [ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 2],
+  ...ENGINE_CORE_ROUTE,
 ];
 
 /** Spar fuel shutoff valve of an engine, shared with the fire layer. */
@@ -322,10 +355,41 @@ function mainVentRoute(side: FeedSide): P[] {
   return [MAIN_VENT_INLET_S, 8, 12, RIB22 + 0.35].map((k) => onSide(side, behindFrontSpar(k, MAIN_VENT_DC)));
 }
 const ventScoop = (side: FeedSide) => onSide(side, pt(X(-14.7), Y(22.96)));
+/** Válvula de alivio del surge tank: en su tapa, un poco hacia adentro de la toma NACA (todavía en el surge tank). */
+const ventReliefValve = (side: FeedSide) => onSide(side, pt(X(-14.15), Y(22.96)));
 const ventFloatValve = (side: FeedSide) => onSide(side, pt(X(-RIB22), frontSparY(RIB22) + 5));
 const surgeDrainCheck = (side: FeedSide) => onSide(side, pt(X(-RIB22), rearSparY(RIB22) - 3));
 
-const TEMP_SENSOR: P = pt(X(-6.4), rearSparY(6.4) - 2.6);
+/**
+ * Sensor de temperatura en el tanque 1, montado en el larguero trasero: se ve
+ * desde el hueco del tren ("Fuel temperature sensor tank 1", foto del video).
+ */
+const TEMP_SENSOR: P = pt(X(-6.4), rearSparY(6.4) - 0.9);
+
+// ---------------------------------------------------------------------------
+// Equipos de la estructura, los mismos en los dos aviones (video "737 Fuel" de
+// C. Brady; posiciones de las fotos, con el lado y la estación estimados donde
+// la foto no los muestra)
+
+/** FQPU: bahía electrónica delantera, debajo de la columna de control del comandante. */
+const FQPU_AT: P = [372.5, 66.5];
+/** Dos inclinómetros (cabeceo y alabeo) en la pared delantera del hueco del tren, junto a un reservorio hidráulico. */
+const INCLINOMETERS: { axis: "pitch" | "roll"; at: P }[] = [
+  { axis: "pitch", at: [384.6, r2(rearSparY(0) + 2.6)] },
+  { axis: "roll", at: [388.6, r2(rearSparY(0) + 2.6)] },
+];
+/** Punto de puesta a tierra (bonding) para el camión de combustible: dentro del hueco del tren derecho, junto a la rueda. */
+const BONDING_POINT: P = [403.2, 300.4];
+/** Mástil de drenaje detrás del hueco del tren, a la derecha de la línea del APU. */
+const DRAIN_MAST_Y = 308.6;
+/**
+ * Intercambiadores de calor hidráulicos: en el fondo de cada tanque principal
+ * (sistema A en el 1, B en el 2), delante del larguero trasero junto al hueco
+ * del tren, por donde pasan las líneas de drenaje de carcasa de las bombas.
+ * Estación a lo largo del ala estimada.
+ */
+const HYD_HX_S = 7.35;
+export const hydraulicHeatExchangerAt = (side: FeedSide): P => onSide(side, pt(X(-HYD_HX_S), rearSparY(HYD_HX_S) - 3.6));
 const TEMP_STEPS = [15, 35, 50, -20, -45];
 
 /**
@@ -1107,6 +1171,179 @@ Estado: ${open ? "ABIERTA" : "CERRADA"}${stuck ? " · TRABADA (no sigue su coman
   );
 }
 
+/** Caja rotulada de un equipo (intercambiadores, HMU, FQPU): borde blanco, texto chico. */
+function EquipmentBox({
+  at,
+  width,
+  height,
+  label,
+  title,
+  color = "#ffffff",
+  fontSize = 0.72,
+}: {
+  at: P;
+  width: number;
+  height: number;
+  label: string;
+  title: string;
+  color?: string;
+  fontSize?: number;
+}) {
+  return (
+    <g transform={`translate(${at[0]} ${at[1]})`}>
+      <title>{title}</title>
+      <rect x={-width / 2} y={-height / 2} width={width} height={height} rx="0.3" className="fill-sim-surface" stroke={color} strokeWidth="0.2" />
+      <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize={fontSize} fontWeight="bold" fill={color} className="pointer-events-none font-sim-sans">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+/**
+ * Circuito de combustible dentro del motor, compartido por los dos aviones
+ * (ver ENG): bomba de dos etapas, lazo de enfriamiento de aceite (IDG oil
+ * cooler y fuel/oil heat exchanger), filtro, HMU con la engine fuel shutoff
+ * valve y el servo fuel heater, transmisor de fuel flow e inyectores.
+ */
+export function EngineFuelCircuit({
+  engine,
+  supply,
+  running,
+  engineValveOpen,
+  engineValveTitle,
+  clogged,
+  onToggleFilter,
+  filterSensorId,
+  filterNote = "",
+}: {
+  engine: EngineId;
+  /** Estado de la línea que llega a la bomba. */
+  supply: FeedKind;
+  running: boolean;
+  engineValveOpen: boolean;
+  engineValveTitle: string;
+  clogged: boolean;
+  onToggleFilter: () => void;
+  filterSensorId: string;
+  filterNote?: string;
+}) {
+  const n = engine === "eng1" ? 1 : 2;
+  const s = (p: P) => onSide(engine === "eng1" ? "left" : "right", p);
+  const { pump, pumpHalf, loopX, idgY, fohxY, loopTopY, filterY, hpX, bypassX, hmuY, hmuHalf, heater, servoTapY, ffY, nozzlesY } = ENG;
+  const [px, py] = pump;
+  const pumpLeft = px - pumpHalf.w;
+  const pumpRight = px + pumpHalf.w;
+  const hmuTop = hmuY - hmuHalf.h;
+  const hmuBottom = hmuY + hmuHalf.h;
+  const [hx, hy] = heater;
+  // Aguas abajo de la bomba hay presión con el motor girando
+  const pumped: FeedKind = running ? "pressure" : supply;
+  const toNozzles: FeedKind = engineValveOpen ? "pressure" : "none";
+  const line = (points: P[], state: FeedKind, tier: LineTier, title: string) => (
+    <FuelLine points={points.map(s)} state={state} flowing={running && state !== "none"} tier={tier} title={title} />
+  );
+  const [fx, fy] = s([px, filterY]);
+  const [vx, vy] = s(ENGINE_VALVE);
+  return (
+    <g data-fuel-zone={`${engine}-core`}>
+      {line(
+        [[pumpLeft, py + 0.8], [loopX, py + 0.8], [loopX, loopTopY], [px, loopTopY], [px, py - pumpHalf.h]],
+        pumped,
+        "minor",
+        `Motor ${n}: etapa LP de la bomba → IDG oil cooler → fuel/oil heat exchanger → filtro → etapa HP (el combustible enfría los dos aceites y se calienta)`,
+      )}
+      {line([[pumpRight, py + 0.8], [hpX, py + 0.8], [hpX, hmuBottom]], pumped, "minor", `Motor ${n}: etapa HP de la bomba → HMU`)}
+      {line(
+        [[hpX, servoTapY], [hx, servoTapY], [hx, hy + 0.6]],
+        pumped,
+        "fine",
+        `Motor ${n}: combustible servo de la HMU al servo fuel heater (evita hielo en los servos)`,
+      )}
+      {line([[hx - 1, hy], [hpX + hmuHalf.w, hy]], pumped, "fine", `Motor ${n}: servo fuel heater → sección servo de la HMU`)}
+      {line(
+        [[bypassX, hmuBottom], [bypassX, py - 0.7], [pumpRight, py - 0.7]],
+        pumped,
+        "fine",
+        `Motor ${n}: bypass de la HMU, el combustible sobrante vuelve a la bomba`,
+      )}
+      {line([[hpX, hmuTop], [hpX, nozzlesY]], toNozzles, "minor", `Motor ${n}: HMU → transmisor de fuel flow → inyectores`)}
+      <SystemTerminal
+        at={s([hpX, nozzlesY])}
+        offsetX={engine === "eng1" ? px - hpX : hpX - px}
+        direction="up"
+        label={`ENG ${n}`}
+        title={`Motor ${n} (CFM56-7B26): múltiple e inyectores de la cámara de combustión`}
+        active={running}
+      />
+      {/* Bomba del motor: dos etapas en un mismo cuerpo, LP abajo y HP arriba */}
+      <g transform={`translate(${s(pump).join(" ")})`}>
+        <title>{`Bomba de combustible del motor ${n} (caja de accesorios): etapa LP de baja presión y etapa HP de engranajes · ${running ? "girando" : "detenida"}`}</title>
+        <rect x={-pumpHalf.w} y={-pumpHalf.h} width={pumpHalf.w * 2} height={pumpHalf.h * 2} rx="0.35" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.22" />
+        <line x1={-pumpHalf.w} x2={pumpHalf.w} y1="0" y2="0" stroke="#71717a" strokeWidth="0.12" />
+        <text y="-0.72" textAnchor="middle" dominantBaseline="middle" fontSize="0.6" fontWeight="bold" fill={running ? FUEL : "#a1a1aa"} className="pointer-events-none font-sim-sans">
+          HP
+        </text>
+        <text y="0.8" textAnchor="middle" dominantBaseline="middle" fontSize="0.6" fontWeight="bold" fill={running ? FUEL : "#a1a1aa"} className="pointer-events-none font-sim-sans">
+          LP
+        </text>
+      </g>
+      <EquipmentBox
+        at={s([loopX, idgY])}
+        width={2.2}
+        height={1.6}
+        label="IDG"
+        fontSize={0.62}
+        title={`IDG oil cooler · motor ${n}: el combustible de la etapa LP enfría el aceite del generador (IDG)`}
+      />
+      <EquipmentBox
+        at={s([loopX, fohxY])}
+        width={2.2}
+        height={1.6}
+        label="OIL"
+        fontSize={0.62}
+        title={`Fuel/oil heat exchanger · motor ${n}: enfría el aceite del motor y calienta el combustible antes del filtro`}
+      />
+      <EquipmentBox
+        at={s(heater)}
+        width={2}
+        height={1.2}
+        label="SFH"
+        fontSize={0.55}
+        title={`Servo fuel heater · motor ${n}: calienta con aceite el combustible de los servos de la HMU`}
+      />
+      <g transform={`translate(${s([hpX, hmuY]).join(" ")})`}>
+        <title>{`HMU (hydromechanical unit) · motor ${n}: dosifica el combustible a los inyectores según la EEC; contiene la engine fuel shutoff valve`}</title>
+        <rect x={-hmuHalf.w} y={-hmuHalf.h} width={hmuHalf.w * 2} height={hmuHalf.h * 2} rx="0.3" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
+        <text y={-hmuHalf.h + 0.55} textAnchor="middle" dominantBaseline="middle" fontSize="0.55" fontWeight="bold" fill="#ffffff" className="pointer-events-none font-sim-sans">
+          HMU
+        </text>
+      </g>
+      <ShutoffValve x={vx} y={vy} open={engineValveOpen} title={engineValveTitle} />
+      <EquipmentBox
+        at={s([hpX, ffY])}
+        width={2}
+        height={1.2}
+        label="FF"
+        fontSize={0.55}
+        title={`Transmisor de fuel flow · motor ${n}: mide el caudal a los inyectores (indicación FF y FUEL USED, que se integra de este caudal; error ~12 % en ralentí, < 0,5 % en crucero)`}
+      />
+      <g
+        transform={`translate(${fx} ${fy})`}
+        data-sensor-id={filterSensorId}
+        {...controlProps(`Filtro de combustible del motor ${n}: ${clogged ? "contaminado" : "normal"}`, onToggleFilter)}
+      >
+        <title>{`Filtro de combustible · motor ${n}: después de los intercambiadores, antes de la etapa HP${filterNote}
+El presostato diferencial enciende FILTER BYPASS con el bypass inminente (hielo o contaminación)
+Estado: ${clogged ? "CONTAMINADO · bypass inminente (luz FILTER BYPASS)" : "normal"}
+(Clic para ${clogged ? "limpiarlo" : "simular un filtro contaminado"})`}</title>
+        <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill="transparent" />
+        <FilterGlyph clogged={clogged} />
+      </g>
+    </g>
+  );
+}
+
 function EngineSupply({ engine }: { engine: EngineId }) {
   const { state, indications, dispatch } = useFuel();
   const side = ENGINE_SIDE[engine];
@@ -1116,8 +1353,6 @@ function EngineSupply({ engine }: { engine: EngineId }) {
   const lights = indications.engines[engine];
   const supply: FeedKind = sparOpen ? lights.feed.kind : "none";
   const clogged = state.filterClogged[engine];
-  const [vx, vy] = s(ENGINE_VALVE);
-  const [fx, fy] = s(ENGINE_FILTER);
   return (
     <g data-fuel-zone={engine}>
       <FuelLine
@@ -1127,62 +1362,32 @@ function EngineSupply({ engine }: { engine: EngineId }) {
         tier="major"
         title={`Manifold de alimentación ${n} → spar valve (larguero delantero, afuera del pilón)`}
       />
-      {/* Spar valve → leading edge → strut → engine pump and heat exchangers → filter */}
+      {/* Spar valve → leading edge → strut → engine fuel pump */}
       <FuelLine
-        points={[...engineFuelLine(engine).slice(0, -1), s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] + 0.9])]}
+        points={[...engineFuelLine(engine).slice(0, 2), s(ENGINE_PUMP_INLET)]}
         state={supply}
         flowing={state.running[engine]}
         tier="major"
-        title={`Línea de combustible al motor ${n} (spar valve → borde de ataque → pilón → bomba del motor e intercambiadores → filtro)`}
+        title={`Línea de combustible al motor ${n} (spar valve → borde de ataque → pilón → bomba del motor)`}
       />
-      <FuelLine
-        points={FILTER_TO_VALVE.map(s)}
-        state={supply}
-        flowing={state.running[engine]}
-        tier="major"
-        title={`Motor ${n}: filtro → HMU (engine fuel shutoff valve)`}
-      />
-      <FuelLine
-        points={VALVE_TO_NOZZLES.map(s)}
-        state={lights.engineValveOpen ? "pressure" : "none"}
-        flowing={state.running[engine]}
-        tier="minor"
-        title={`Motor ${n}: HMU → inyectores`}
-      />
-      <SystemTerminal
-        at={s([ENGINE_FUEL_LINE_X, ENGINE_NOZZLES_Y])}
-        direction="up"
-        label={`ENG ${n}`}
-        title={`Motor ${n} (CFM56-7B26): bomba del motor, HMU e inyectores`}
-        active={state.running[engine]}
+      <EngineFuelCircuit
+        engine={engine}
+        supply={supply}
+        running={state.running[engine]}
+        engineValveOpen={lights.engineValveOpen}
+        engineValveTitle={`Engine fuel shutoff valve · motor ${n} (en la HMU; actuada por combustible, controlada por solenoide; battery bus)
+Estado: ${lights.engineValveOpen ? "ABIERTA" : "CERRADA"}${lights.engineValveLight === "bright" ? " · comandada abierta pero el motor no gira (luz brillante)" : ""}`}
+        clogged={clogged}
+        onToggleFilter={() => dispatch({ type: "setFilterClogged", engine, clogged: !clogged })}
+        filterSensorId={`fuel-filter-${engine}`}
       />
       <MotorValve
         valve={engine === "eng1" ? "spar1" : "spar2"}
         at={sparValveAt(engine)}
         angle={-90}
         name={`Spar fuel shutoff valve · motor ${n}`}
-        note="larguero delantero, afuera del pilón; motor DC (hot battery bus); se abre con start lever en IDLE y fire switch adentro"
+        note="larguero delantero, afuera del pilón; motor DC (hot battery bus y batería propia detrás del panel B6, cierra aun sin electricidad); se abre con start lever en IDLE y fire switch adentro"
       />
-      <ShutoffValve
-        x={vx}
-        y={vy}
-        open={lights.engineValveOpen}
-        title={`Engine fuel shutoff valve · motor ${n} (en el motor; actuada por combustible, controlada por solenoide)
-Estado: ${lights.engineValveOpen ? "ABIERTA" : "CERRADA"}${lights.engineValveLight === "bright" ? " · comandada abierta pero el motor no gira (luz brillante)" : ""}`}
-      />
-      <g
-        transform={`translate(${fx} ${fy})`}
-        data-sensor-id={`fuel-filter-${engine}`}
-        {...controlProps(`Filtro de combustible del motor ${n}: ${clogged ? "contaminado" : "normal"}`, () =>
-          dispatch({ type: "setFilterClogged", engine, clogged: !clogged }),
-        )}
-      >
-        <title>{`Filtro de combustible · motor ${n}
-Estado: ${clogged ? "CONTAMINADO · bypass inminente (luz FILTER BYPASS)" : "normal"}
-(Clic para ${clogged ? "limpiarlo" : "simular un filtro contaminado"})`}</title>
-        <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill="transparent" />
-        <FilterGlyph clogged={clogged} />
-      </g>
       <TinyLabel x={s([LEFT.sparValve[0] - 1.8, 0])[0]} y={LEFT.sparValve[1] + 0.4} anchor={side === "left" ? "end" : "start"}>
         SPAR
       </TinyLabel>
@@ -1466,9 +1671,10 @@ function VentScoops() {
         return (
           <g key={side}>
             <circle cx={sx} cy={sy} r="1.2" fill="transparent">
-              <title>{`Venteo del surge tank ${side === "left" ? "izquierdo" : "derecho"}: toma NACA, flame arrestor y válvula de alivio en la misma tapa del intradós (14,7 m del eje)
+              <title>{`Venteo del surge tank ${side === "left" ? "izquierdo" : "derecho"}: toma NACA con flame arrestor (malla que no deja pasar una llama) en una tapa del intradós (14,7 m del eje); la válvula de alivio va en otra tapa, hacia adentro
 Los canales de venteo van bajo el extradós desde cada tanque (el central a ambos surge tanks)`}</title>
             </circle>
+            <VentReliefValve at={ventReliefValve(side)} side={side} />
             <circle cx={ventRoute(side)[0][0]} cy={ventRoute(side)[0][1]} r="0.9" fill="transparent">
               <title>{`Canal de venteo del tanque central → surge tank ${side === "left" ? "izquierdo" : "derecho"} (larguerillos y revestimiento superior, con válvulas de drenaje con flotante; JCT-0151 28-13). Recorrido ilustrativo`}</title>
             </circle>
@@ -1493,7 +1699,7 @@ function TempSensor() {
       data-sensor-id="fuel-temp-sensor"
       {...controlProps(`Sensor de temperatura de combustible: ${t} °C`, () => dispatch({ type: "setFuelTemp", celsius: next }))}
     >
-      <title>{`Sensor de temperatura de combustible · tanque 1, larguero trasero (el único del avión)
+      <title>{`Sensor de temperatura de combustible · tanque 1, en el larguero trasero; se ve desde el hueco del tren (el único del avión: el tanque 1 es el más frío)
 Temperatura: ${t} °C${outOfLimits ? " · FUERA DE LÍMITES (máx. 49 °C, mín. −43 °C, FCOM L.10.9)" : ""}
 (Clic para pasar a ${next} °C)`}</title>
       <circle r="1.2" fill="transparent" />
@@ -1815,6 +2021,108 @@ function TankEquipment() {
   );
 }
 
+/** Color de las líneas hidráulicas que entran a los intercambiadores. */
+const HYDRAULIC = "#94a3b8";
+
+/**
+ * Intercambiador de calor combustible-hidráulico en el fondo de un tanque
+ * principal: el fluido de retorno de las bombas hidráulicas lo atraviesa y
+ * calienta el combustible. Las dos líneas salen hacia atrás por el larguero
+ * trasero, al hueco del tren.
+ */
+export function HydraulicHeatExchanger({ side, tankName }: { side: FeedSide; tankName: string }) {
+  const [x, y] = hydraulicHeatExchangerAt(side);
+  const system = side === "left" ? "A" : "B";
+  const spar = rearSparY(HYD_HX_S);
+  return (
+    <g>
+      {[-0.7, 0.7].map((dx) => (
+        <path key={dx} d={`M ${r2(x + dx)} ${r2(y + 0.9)} V ${r2(spar + 0.2)}`} stroke={HYDRAULIC} strokeWidth="0.22" strokeDasharray="0.6 0.35" className="pointer-events-none" />
+      ))}
+      <g transform={`translate(${x} ${y})`}>
+        <title>{`Intercambiador de calor hidráulico · sistema ${system}, en el fondo del ${tankName} (FCOM 13.20.3)
+El fluido de las bombas hidráulicas se enfría con el combustible y lo calienta
+En tierra hacen falta 760 kg en el ${tankName} para operar la bomba eléctrica (EMDP) del sistema ${system}: ~30 cm de combustible sobre el intercambiador. En vuelo no hay restricción
+Estación a lo largo del ala estimada`}</title>
+        <rect x="-1.6" y="-0.9" width="3.2" height="1.8" rx="0.3" className="fill-sim-surface" stroke={HYDRAULIC} strokeWidth="0.2" />
+        {/* Serpentín del intercambiador */}
+        <path d="M -1.2 0 L -0.8 -0.5 L -0.4 0.5 L 0 -0.5 L 0.4 0.5 L 0.8 -0.5 L 1.2 0" fill="none" stroke={HYDRAULIC} strokeWidth="0.16" strokeLinejoin="round" />
+      </g>
+      <TinyLabel x={x} y={y - 1.6} className="fill-slate-400">
+        {`HYD ${system}`}
+      </TinyLabel>
+    </g>
+  );
+}
+
+/**
+ * Válvula de alivio de presión del surge tank: en su propia tapa del
+ * intradós, un poco hacia adentro de la toma NACA (foto del video). Abre si
+ * el flame arrestor se tapa y queda abierta hasta que se la repone en tierra.
+ */
+export function VentReliefValve({ at, side }: { at: P; side: FeedSide }) {
+  return (
+    <g transform={`translate(${at[0]} ${at[1]})`}>
+      <title>{`Pressure relief valve del surge tank ${side === "left" ? "izquierdo" : "derecho"}: en su propia tapa del intradós, hacia adentro de la toma NACA
+Protege el tanque si se tapa el flame arrestor del venteo; una vez que abre queda abierta hasta que la reponen en tierra
+(Si el avión tiene esta válvula, tiene flame arrestor)`}</title>
+      <circle r="1" fill="transparent" />
+      <ellipse rx="0.85" ry="0.6" className="fill-sim-surface" stroke={VENT} strokeWidth="0.16" />
+      <circle r="0.3" fill="#f87171" />
+    </g>
+  );
+}
+
+/**
+ * Equipos de la estructura relacionados con el combustible, los mismos en los
+ * dos aviones: la FQPU, los inclinómetros y el punto de puesta a tierra del
+ * hueco del tren, y el mástil de drenaje de la camisa de la línea del APU.
+ */
+export function AirframeFuelEquipment({ apuLineX }: { apuLineX: number }) {
+  const mastX = apuLineX + 2.4;
+  return (
+    <g>
+      <EquipmentBox
+        at={FQPU_AT}
+        width={4.4}
+        height={2}
+        label="FQPU"
+        fontSize={0.7}
+        title={`Fuel quantity processor unit (FQPU) · bahía electrónica delantera, debajo de la columna de control del comandante
+Recibe las 32 sondas (tank units) y los 3 compensadores del FQIS, calcula la masa de cada tanque y la manda al display (vía DEU), a la FMC y al panel de carga P15
+Con una falla que degrada la precisión más de 5 % deja en blanco la indicación de ese tanque`}
+      />
+      {INCLINOMETERS.map(({ axis, at }) => (
+        <g key={axis} transform={`translate(${at[0]} ${at[1]})`}>
+          <title>{`Inclinómetro de ${axis === "pitch" ? "cabeceo" : "alabeo"} · pared delantera del hueco del tren, junto al reservorio hidráulico
+Con las varillas de medición: corrige la lectura por la actitud del avión en tierra (posición en la pared estimada)`}</title>
+          <circle r="1.2" fill="transparent" />
+          <g transform={axis === "pitch" ? "rotate(90)" : undefined}>
+            <rect x="-1.1" y="-0.45" width="2.2" height="0.9" rx="0.45" className="fill-sim-surface stroke-white" strokeWidth="0.14" />
+            <path d="M -0.7 -0.05 Q 0 0.35 0.7 -0.05" fill="none" className="stroke-zinc-400" strokeWidth="0.1" />
+            <circle cy="0.12" r="0.18" fill="#ffffff" />
+          </g>
+        </g>
+      ))}
+      <g transform={`translate(${BONDING_POINT[0]} ${BONDING_POINT[1]})`}>
+        <title>Punto de puesta a tierra (earth bonding point) · dentro del hueco del tren derecho, junto a la rueda: el camión se conecta acá antes de acoplar la manguera, para que no salte una chispa entre la boquilla y el receptáculo</title>
+        <circle r="1.1" fill="transparent" />
+        <path d="M 0 -0.8 V 0 M -0.7 0 H 0.7 M -0.45 0.3 H 0.45 M -0.2 0.6 H 0.2" fill="none" stroke="#a3e635" strokeWidth="0.16" strokeLinecap="round" />
+      </g>
+      <g>
+        <title>APU shroud drain and hydraulic reservoir vent: mástil detrás del hueco del tren. Por acá sale cualquier pérdida de la línea del APU que junta su camisa; si gotea combustible, hay que reportarlo</title>
+        <path d={`M ${apuLineX} ${DRAIN_MAST_Y} H ${r2(mastX - 0.4)}`} stroke={IDLE} strokeWidth="0.18" strokeDasharray="0.4 0.3" />
+        <path
+          d={`M ${mastX} ${r2(DRAIN_MAST_Y - 1.2)} C ${r2(mastX + 0.55)} ${r2(DRAIN_MAST_Y - 0.6)} ${r2(mastX + 0.45)} ${r2(DRAIN_MAST_Y + 0.7)} ${mastX} ${r2(DRAIN_MAST_Y + 1.3)} C ${r2(mastX - 0.45)} ${r2(DRAIN_MAST_Y + 0.7)} ${r2(mastX - 0.55)} ${r2(DRAIN_MAST_Y - 0.6)} ${mastX} ${r2(DRAIN_MAST_Y - 1.2)} Z`}
+          className="fill-zinc-500/40 stroke-zinc-300"
+          strokeWidth="0.15"
+        />
+        <circle cx={mastX} cy={DRAIN_MAST_Y} r="1.5" fill="transparent" />
+      </g>
+    </g>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Layers
 
@@ -1858,6 +2166,9 @@ export function FuelSystemLayer({
           <PumpControl key={pump} pump={pump} />
         ))}
         <TempSensor />
+        <HydraulicHeatExchanger side="left" tankName="tanque 1" />
+        <HydraulicHeatExchanger side="right" tankName="tanque 2" />
+        <AirframeFuelEquipment apuLineX={APU_FUEL_LINE[2][0]} />
         <NgsModule />
         <NgsIndicatorMarker onOpen={onOpenNgsIndicator} />
         <TankLabel tank="tank1" />

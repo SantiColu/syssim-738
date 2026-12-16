@@ -3,7 +3,7 @@
 import { type KeyboardEvent, type PointerEvent } from "react";
 import { useFuel } from "../../simulation/fuel/fuel-context";
 import type { FuelingTestPosition, TankId } from "../../simulation/fuel/fuel-system";
-import { Screw } from "./panel-parts";
+import { Screw, SevenSegmentDisplay } from "./panel-parts";
 import { AircraftToggleSwitch } from "./switches";
 
 const isPushKey = (e: KeyboardEvent) => e.key === "Enter" || e.key === " ";
@@ -100,7 +100,7 @@ function TankColumn({ tank, label, mark }: { tank: TankId; label: string; mark: 
         title={`FUEL QTY ${label}: ${fueling.panelPowered ? `${kg} kg` : "panel sin energía (puerta cerrada)"}`}
       >
         <span className="fueling-gage-title">FUEL QTY</span>
-        <span className="fueling-gage-value">{shown}</span>
+        <SevenSegmentDisplay className="fueling-gage-value" text={shown} digits={5} />
         <span className="fueling-gage-unit">KG</span>
         <span className="fueling-gage-mark">{mark}</span>
       </div>

@@ -12,7 +12,7 @@ import {
   type Tp5TransferValveId,
   type ValveLight,
 } from "../../simulation/fuel-tp5/fuel-system-tp5";
-import { FuelLight, FuelTempGauge, LIGHT_TEXT } from "./fuel-panel";
+import { FuelLight, FuelTempGauge, LIGHT_TEXT, MimicChannels } from "./fuel-panel";
 import { Screw } from "./panel-parts";
 import { AircraftToggleSwitch } from "./switches";
 
@@ -151,17 +151,23 @@ export function Tp5FuelPanel() {
 
       <div className="fuel-mimic">
         <svg className="fuel-mimic-lines" viewBox="0 0 300 310" aria-hidden="true">
-          <g fill="none" stroke="#141414" strokeWidth="6" strokeLinejoin="miter">
-            {/* Alimentación a los motores, unida por el crossfeed */}
-            <path d="M22 0 V214 M278 0 V214" />
-            <path d="M22 38 H124 M176 38 H278" />
-            {/* Bombas de los tanques interiores */}
-            <path d="M22 214 H112 V232 M50 214 V232" />
-            <path d="M278 214 H188 V232 M250 214 V232" />
-          </g>
-          {/* Transferencia del exterior al interior */}
+          <MimicChannels
+            paths={[
+              // Alimentación a los motores, unida por el crossfeed
+              "M22 0 V214",
+              "M278 0 V214",
+              "M22 38 H124",
+              "M176 38 H278",
+              // Bombas de los tanques interiores
+              "M22 214 H112 V232",
+              "M50 214 V232",
+              "M278 214 H188 V232",
+              "M250 214 V232",
+            ]}
+          />
+          {/* Transferencia del exterior al interior: desde el borde del canal */}
           <g fill="none" stroke="#3f8f4f" strokeWidth="4">
-            <path d="M22 96 H34 M278 96 H266" />
+            <path d="M26 96 H34 M274 96 H266" />
           </g>
         </svg>
         <span className="fp-label fuel-word cross">CROSS</span>

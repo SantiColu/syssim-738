@@ -45,13 +45,17 @@ import {
 import type { NgsStatus } from "../simulation/fuel/fuel-system";
 import type { EngineId } from "../simulation/fire/fire-protection";
 import {
+  AirframeFuelEquipment,
   CheckValveGlyph,
+  ENGINE_CORE_ROUTE,
+  ENGINE_PUMP_INLET,
+  EngineFuelCircuit,
   FAILED,
   FEED_TEXT,
   FuelCasingLayer,
-  FilterGlyph,
   FUEL,
   FuelLine,
+  HydraulicHeatExchanger,
   IDLE,
   FLAPPER_SCALE,
   FlapperGlyph,
@@ -169,11 +173,11 @@ const TEE_TO_SPAR: P[] = [
   L(S_SPAR_VALVE, frontSparC(FEED_BAND_END_S) + FEED_DC),
   SPAR_VALVE,
 ];
-// En el motor, las mismas posiciones que el original (filtro y válvula del HMU)
+// En el motor, el mismo circuito que el original (EngineFuelCircuit): la línea
+// del pilón llega a la bomba del motor
 const ENGINE_FUEL_LINE_X = 309;
-const ENGINE_VALVE: P = [ENGINE_FUEL_LINE_X, 225];
-const ENGINE_FILTER: P = [ENGINE_FUEL_LINE_X, 231.5];
-const ENGINE_LINE: P[] = [SPAR_VALVE, [SPAR_VALVE[0], 250], [ENGINE_FUEL_LINE_X, 244.5], [ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 2]];
+const STRUT_LINE: P[] = [SPAR_VALVE, [SPAR_VALVE[0], 250], [ENGINE_FUEL_LINE_X, 244.5]];
+const ENGINE_LINE: P[] = [...STRUT_LINE, ...ENGINE_CORE_ROUTE];
 
 /** Válvula de corte del motor (componente 5), compartida con la capa de fuego. */
 export const tp5SparValveAt = (engine: EngineId): P => onSide(ENGINE_SIDE[engine], SPAR_VALVE);
@@ -283,7 +287,8 @@ const NEA_HEADER: P[] = [
 const NEA_NOZZLES: P[] = [1.0, 3.6].flatMap((s) => [L(s, frontSparC(s) + NEA_DC), onSide("right", L(s, frontSparC(s) + NEA_DC))]);
 const NEA_DROP: P[] = [NGS_NEA_OUT, [NGS_NEA_OUT[0], r2(Y(frontSparC(0) + NEA_DC))]];
 
-const TEMP_SENSOR = L(6.4, rearSparC(6.4) - 0.2);
+// En el larguero trasero, como en el original (se ve desde el hueco del tren)
+const TEMP_SENSOR = L(6.4, rearSparC(6.4) - 0.07);
 const TEMP_STEPS = [15, 35, 50, -20, -45];
 
 const LABEL_ANGLE = (Math.atan((0.501 + 0.382) / 2) * 180) / Math.PI;
@@ -676,8 +681,6 @@ function EngineSupply({ engine }: { engine: EngineId }) {
   const supply: FeedKind = sparOpen ? lineKind : "none";
   const running = state.running[engine];
   const clogged = state.filterClogged[engine];
-  const [vx, vy] = s(ENGINE_VALVE);
-  const [fx, fy] = s(ENGINE_FILTER);
   const defuelSide = side === "right" && defueling;
   return (
     <g data-fuel-zone={engine}>
@@ -696,26 +699,23 @@ function EngineSupply({ engine }: { engine: EngineId }) {
         title={`Línea de alimentación del motor ${n} hasta la válvula de corte`}
       />
       <FuelLine
-        points={[...tp5EngineFuelLine(engine).slice(0, -1), s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] + 0.9])]}
+        points={[...STRUT_LINE.map(s), s(ENGINE_PUMP_INLET)]}
         state={supply}
         flowing={running}
         tier="major"
-        title={`Pilón del motor ${n}: tubo de acero inoxidable y manguera de PTFE hasta el filtro (TP5 2.5)`}
+        title={`Pilón del motor ${n}: tubo de acero inoxidable y manguera de PTFE hasta la bomba del motor (TP5 2.5)`}
       />
-      <FuelLine points={[s([ENGINE_FUEL_LINE_X, ENGINE_FILTER[1] - 0.9]), s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] + 1])]} state={supply} flowing={running} tier="major" />
-      <FuelLine
-        points={[s([ENGINE_FUEL_LINE_X, ENGINE_VALVE[1] - 1]), s([ENGINE_FUEL_LINE_X, 222])]}
-        state={lights.engineValveOpen ? "pressure" : "none"}
-        flowing={running}
-        tier="minor"
-        title={`Motor ${n}: HMU → inyectores`}
-      />
-      <SystemTerminal
-        at={s([ENGINE_FUEL_LINE_X, 222])}
-        direction="up"
-        label={`ENG ${n}`}
-        title={`Motor ${n} (CFM56-7B26): bomba del motor, HMU e inyectores`}
-        active={running}
+      <EngineFuelCircuit
+        engine={engine}
+        supply={supply}
+        running={running}
+        engineValveOpen={lights.engineValveOpen}
+        engineValveTitle={`Válvula de combustible del motor ${n} (en la HMU, parte del motor)
+Estado: ${lights.engineValveOpen ? "ABIERTA" : "CERRADA"}`}
+        clogged={clogged}
+        onToggleFilter={() => dispatch({ type: "setFilterClogged", engine, clogged: !clogged })}
+        filterSensorId={`fuel-tp5-filter-${engine}`}
+        filterNote=" (con bypass e indicación de obstrucción, provisto con el motor; TP5 2.5, componente 6)"
       />
       <Tp5MotorValve
         valve={engine === "eng1" ? "spar1" : "spar2"}
@@ -724,26 +724,6 @@ function EngineSupply({ engine }: { engine: EngineId }) {
         name={`Válvula de corte del motor ${n}`}
         note="guillotina de 2 in, 28 V CC, en el larguero delantero afuera del pilón; la cierran la start lever y la manija de fuego (TP5 2.5, componente 5)"
       />
-      <ShutoffValve
-        x={vx}
-        y={vy}
-        open={lights.engineValveOpen}
-        title={`Válvula de combustible del motor ${n} (HMU, parte del motor)
-Estado: ${lights.engineValveOpen ? "ABIERTA" : "CERRADA"}`}
-      />
-      <g
-        transform={`translate(${fx} ${fy})`}
-        data-sensor-id={`fuel-tp5-filter-${engine}`}
-        {...controlProps(`Filtro del motor ${n}: ${clogged ? "contaminado" : "normal"}`, () =>
-          dispatch({ type: "setFilterClogged", engine, clogged: !clogged }),
-        )}
-      >
-        <title>{`Filtro del motor ${n} (con bypass e indicación de obstrucción, provisto con el motor; TP5 2.5, componente 6)
-Estado: ${clogged ? "CONTAMINADO · bypass inminente (luz FILTER BYPASS)" : "normal"}
-(Clic para ${clogged ? "limpiarlo" : "simular un filtro contaminado"})`}</title>
-        <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill="transparent" />
-        <FilterGlyph clogged={clogged} />
-      </g>
     </g>
   );
 }
@@ -1159,6 +1139,10 @@ export function FuelTp5Layer({ onOpenFuelingPanel }: { onOpenFuelingPanel: () =>
           <Tp5PumpControl key={pump} pump={pump} />
         ))}
         <TempSensor />
+        {/* Misma estructura que el original: los intercambiadores quedan en los tanques interiores */}
+        <HydraulicHeatExchanger side="left" tankName="tanque interior 1" />
+        <HydraulicHeatExchanger side="right" tankName="tanque interior 2" />
+        <AirframeFuelEquipment apuLineX={TP5_APU_FUEL_LINE[2][0]} />
         {(["outer1", "inner1", "inner2", "outer2"] as const).map((tank) => (
           <TankLabel key={tank} tank={tank} />
         ))}

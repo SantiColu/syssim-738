@@ -2442,7 +2442,7 @@
   height: 310px;
   border: 1.5px solid #8d9396;
   border-radius: 10px;
-  background: #dcdfe1;
+  background: #cfd3d5;
   box-shadow: inset 0 1px 0 #fff, 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 .fuel-mimic-lines {
@@ -2495,19 +2495,19 @@
 }
 .fuel-word.aft1 {
   left: 50px;
-  top: 259px;
+  top: 255px;
 }
 .fuel-word.fwd1 {
   left: 112px;
-  top: 259px;
+  top: 255px;
 }
 .fuel-word.fwd2 {
   left: 188px;
-  top: 259px;
+  top: 255px;
 }
 .fuel-word.aft2 {
   left: 250px;
-  top: 259px;
+  top: 255px;
 }
 .fuel-word.main-off1,
 .fuel-word.main-on1 {
@@ -2519,27 +2519,28 @@
 }
 .fuel-word.main-off1,
 .fuel-word.main-off2 {
-  top: 273px;
+  top: 266px;
 }
 .fuel-word.main-on1,
 .fuel-word.main-on2 {
-  top: 293px;
+  top: 282px;
 }
 .fuel-word.main-title {
   left: 150px;
-  top: 268px;
+  top: 266px;
   text-align: center;
   line-height: 1.15;
 }
+/* En la placa real el número del tanque va abajo, debajo del ON, entre AFT y FWD */
 .fuel-word.num1 {
   left: 81px;
-  top: 219px;
-  font-size: 11px;
+  top: 297px;
+  font-size: 10px;
 }
 .fuel-word.num2 {
   left: 219px;
-  top: 219px;
-  font-size: 11px;
+  top: 297px;
+  font-size: 10px;
 }
 .fuel-pump {
   position: absolute;
@@ -2564,7 +2565,7 @@
 .fuel-pump-fwd1,
 .fuel-pump-fwd2,
 .fuel-pump-aft2 {
-  top: 230px;
+  top: 226px;
   width: 56px;
   gap: 11px;
 }
@@ -2652,7 +2653,7 @@
 .tp5-pump-p1a,
 .tp5-pump-p2a,
 .tp5-pump-p2b {
-  top: 230px;
+  top: 226px;
   width: 56px;
   gap: 11px;
 }
@@ -2686,17 +2687,23 @@
   width: 136px;
 }
 .du-fuel-title {
+  /* Cortando la línea superior del recuadro, como en el display real */
+  position: relative;
+  z-index: 1;
   display: block;
-  margin-bottom: 2px;
+  width: fit-content;
+  margin: 0 auto -5px;
+  padding: 0 3px;
+  background: #050607;
   color: #6fd3f5;
   font-size: 7.5px;
+  line-height: 9px;
   letter-spacing: 0.04em;
-  text-align: center;
 }
 .du-fuel-tanks {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  padding: 3px 2px 1px;
+  padding: 6px 2px 1px;
   border: 1px solid #6fd3f5;
   border-radius: 4px;
 }
@@ -2710,7 +2717,7 @@
   color: #ffb000;
 }
 .du-fuel-value {
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 .du-fuel-alert {
@@ -2731,7 +2738,7 @@
 }
 .du-fuel-total-value {
   color: #f4f4f2;
-  font-size: 15px;
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2751,8 +2758,12 @@
 .fueling-panel {
   width: 400px;
   height: 210px;
-  background: #8c8f91;
+  /* Placa color crema con leyendas negras, como el P15 real */
+  background: #e6e1d0;
   user-select: none;
+}
+.fueling-panel .fp-label {
+  color: #141414;
 }
 .fueling-title {
   position: absolute;
@@ -2761,12 +2772,12 @@
   right: 18px;
   display: flex;
   justify-content: center;
-  border-top: 1.5px solid #f4f4f2;
+  border-top: 1.5px solid #141414;
 }
 .fueling-title .fp-label {
   margin-top: -7px;
   padding: 0 6px;
-  background: #8c8f91;
+  background: #e6e1d0;
   font-size: 9px;
 }
 .fueling-small {
@@ -2857,18 +2868,17 @@
   font-size: 6px;
 }
 .fueling-gage-value {
-  min-width: 34px;
-  min-height: 13px;
+  display: block;
+  width: 44px;
+  height: 15px;
   margin: 1px 0;
-  font-size: 12px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  color: #f6f1d0;
 }
+/* Unidad en ámbar, como los dígitos LED del indicador */
 .fueling-gage-unit {
   position: absolute;
   left: 12px;
   top: 38px;
+  color: #ff9a1f;
   font-size: 6px;
 }
 .fueling-gage-mark {
