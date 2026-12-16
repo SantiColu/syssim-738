@@ -67,8 +67,14 @@ import {
   NEA,
   NgsBleedInlet,
   NgsChain,
-  NGS_NEA_CHECK,
-  NGS_NEA_OUT,
+  NEA_NOZZLE,
+  NEA_NOZZLE_BASE,
+  NEA_UP_X,
+  NEA_WELL_ROUTE,
+  NEA_WELL_Y,
+  NeaNozzle,
+  NeaSparFitting,
+  NeaWellEquipment,
   PumpGlyph,
   REFUEL,
   SolenoidValveGlyph,
@@ -212,8 +218,25 @@ const DETECTOR_AT: Record<Tp5DetectorId, P> = {
 };
 
 // Carga y descarga: receptáculo (11) en el ala derecha, troncal, válvulas de carga (12), descarga en tierra (13)
-/** Troncal de carga detrás de los venteos de ascenso, como la galería del original. */
+/**
+ * Troncal de carga detrás de los venteos de ascenso, como la galería del
+ * original: sobre el central pegada al larguero delantero, por delante de la
+ * cadena del NGS, y entre 2,4 y 2,8 m baja a 0,25 m, antes de la boca del
+ * venteo de ascenso interior.
+ */
 const REFUEL_DC = 0.25;
+const REFUEL_CENTER_DC = 0.06;
+const TRUNK_BEND = { in: 2.4, out: 2.8 };
+const trunkC = (s: number) => {
+  const a = Math.abs(s);
+  const dc =
+    a <= TRUNK_BEND.in
+      ? REFUEL_CENTER_DC
+      : a >= TRUNK_BEND.out
+        ? REFUEL_DC
+        : REFUEL_CENTER_DC + ((a - TRUNK_BEND.in) / (TRUNK_BEND.out - TRUNK_BEND.in)) * (REFUEL_DC - REFUEL_CENTER_DC);
+  return frontSparC(s) + dc;
+};
 const S_RECEPTACLE = 7.7;
 /**
  * El TP lo dibuja 1 m delante del larguero delantero, pero a 7,7 m del eje el
@@ -232,9 +255,10 @@ const TRUNK_NODES: { id: Tp5TankId | "defuel" | "receptacle"; s: number }[] = [
   { id: "outer2", s: S_FUELING_VALVE.outer },
 ];
 /** Punto de la troncal en `s` con signo. */
-const trunkAt = (s: number): P => onSide(s < 0 ? "left" : "right", L(Math.abs(s), frontSparC(s) + REFUEL_DC));
+const trunkAt = (s: number): P => onSide(s < 0 ? "left" : "right", L(Math.abs(s), trunkC(s)));
 function trunkSegment(s0: number, s1: number): P[] {
-  const inner = [-SIDE_OF_BODY, SIDE_OF_BODY].filter((k) => Math.min(s0, s1) < k && k < Math.max(s0, s1));
+  const bends = [SIDE_OF_BODY, TRUNK_BEND.in, TRUNK_BEND.out];
+  const inner = [...bends.map((k) => -k).reverse(), ...bends].filter((k) => Math.min(s0, s1) < k && k < Math.max(s0, s1));
   const knots = [s0, ...(s0 < s1 ? inner : inner.reverse()), s1];
   return knots.map(trunkAt);
 }
@@ -258,9 +282,11 @@ export const TP5_FUELING_PANEL_AT: P = [RECEPTACLE[0] + 3.2, RECEPTACLE[1] + 3];
 // Venteo (14-16)
 // Apenas pasando la costilla 22: el canal desemboca en el surge tank, no lo recorre
 const S_SURGE = RIB22 + 0.25;
+/** Boca del venteo de ascenso interior: a 3 m, como la del central del original, afuera de la bajada de la troncal. */
+const INNER_CLIMB_VENT_S = 3.0;
 const VENT_ROUTES: P[][] = [
   // Ascenso: los dos canales pegados al larguero delantero, en paralelo, como en el original
-  frontRoute(SIDE_OF_BODY, S_SURGE, 0.05), // ascenso, interior
+  frontRoute(INNER_CLIMB_VENT_S, S_SURGE, 0.05), // ascenso, interior
   frontRoute(SPLIT + 0.15, S_SURGE, 0.14), // ascenso, exterior: arranca pegado a la costilla estanca
   [L(7.75, rearSparC(7.75) - 0.12), L(S_SURGE, rearSparC(S_SURGE) - 0.12)], // picada, interior
 ];
@@ -279,15 +305,31 @@ const COMPENSATOR_STATIONS = [
   { s: SPLIT + 0.5, chord: 0.6, kind: "exterior" },
 ];
 
-// NGS (19-20): la misma cadena de acondicionamiento que el original, en la
-// bahía de packs izquierda; sólo cambia la distribución del NEA
-const NEA_DC = 0.97;
-const NEA_HEADER: P[] = [
-  ...frontRoute(3.6, 0, NEA_DC).slice(0, -1),
-  ...mirrorAll("right", frontRoute(0, 3.6, NEA_DC)).slice(1),
+// NGS (19-20): la misma cadena de acondicionamiento y el mismo recorrido del
+// NEA que el original (pozo del tren izquierdo, arrestallamas y manguera
+// dieléctrica). Al pie de la subida al larguero trasero se bifurca: una rama
+// sube al tanque interior 1 y la otra pasa por detrás, por el fondo de los
+// pozos del tren, y sube al interior 2. Cada rama entra por su pasamuros y
+// descarga por una tobera en la zona trasera de su tanque, lejos del venteo.
+/** Fila por la que la rama del interior 2 cruza los pozos del tren, detrás de los reservorios hidráulicos. */
+const NEA_BRANCH_Y = 304;
+const NEA_UP_X_RIGHT = r2(760 - NEA_UP_X);
+const NEA_TEE: P = [NEA_UP_X, NEA_WELL_Y];
+const NEA_FITTING_Y = r2(Y(rearSparC((380 - NEA_UP_X) / U)));
+const NEA_BRANCHES: { tank: "inner1" | "inner2"; points: P[]; fitting: P; nozzle: P }[] = [
+  {
+    tank: "inner1",
+    points: [NEA_TEE, [NEA_UP_X, NEA_NOZZLE[1] + NEA_NOZZLE_BASE]],
+    fitting: [NEA_UP_X, NEA_FITTING_Y],
+    nozzle: NEA_NOZZLE,
+  },
+  {
+    tank: "inner2",
+    points: [NEA_TEE, [NEA_UP_X, NEA_BRANCH_Y], [NEA_UP_X_RIGHT, NEA_BRANCH_Y], [NEA_UP_X_RIGHT, NEA_NOZZLE[1] + NEA_NOZZLE_BASE]],
+    fitting: [NEA_UP_X_RIGHT, NEA_FITTING_Y],
+    nozzle: [NEA_UP_X_RIGHT, NEA_NOZZLE[1]],
+  },
 ];
-const NEA_NOZZLES: P[] = [1.0, 3.6].flatMap((s) => [L(s, frontSparC(s) + NEA_DC), onSide("right", L(s, frontSparC(s) + NEA_DC))]);
-const NEA_DROP: P[] = [NGS_NEA_OUT, [NGS_NEA_OUT[0], r2(Y(frontSparC(0) + NEA_DC))]];
 
 // En el larguero trasero, como en el original (se ve desde el hueco del tren)
 const TEMP_SENSOR = L(6.4, rearSparC(6.4) - 0.07);
@@ -1093,19 +1135,45 @@ function NgsModule() {
   const operating = indications.ngs.operating && state.ngsStatus !== "inoperative";
   return (
     <g data-fuel-zone="ngs-distribution">
-      <FuelLine points={NEA_DROP} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" title="NEA: de la cadena del NGS al colector de distribución" />
-      <FuelLine points={NEA_HEADER} color={NEA} state={operating ? "active" : "none"} flowing={operating} tier="fine" dash="0.8 0.5" title="Colector de NEA detrás del larguero delantero: dos toberas por tanque interior" />
-      {NEA_NOZZLES.map((at, i) => (
-        <TankPort key={i} at={at} color={operating ? NEA : IDLE} />
+      <FuelLine
+        points={NEA_WELL_ROUTE}
+        color={NEA}
+        state={operating ? "active" : "none"}
+        flowing={operating}
+        tier="fine"
+        dash="0.8 0.5"
+        title="NEA: de la cadena del NGS al pozo del tren izquierdo, donde se bifurca hacia los dos tanques interiores"
+      />
+      {NEA_BRANCHES.map(({ tank, points }) => (
+        <FuelLine
+          key={tank}
+          points={points}
+          color={NEA}
+          state={operating ? "active" : "none"}
+          flowing={operating}
+          tier="fine"
+          dash="0.8 0.5"
+          title={`NEA: rama al tanque ${tank === "inner1" ? "interior 1" : "interior 2"}, por el larguero trasero`}
+        />
       ))}
-      <CheckValveGlyph x={NGS_NEA_CHECK[0]} y={NGS_NEA_CHECK[1]} angle={90} />
+      <NeaWellEquipment />
+      {NEA_BRANCHES.map(({ tank, fitting, nozzle }) => (
+        <g key={tank}>
+          <NeaSparFitting at={fitting} />
+          <NeaNozzle
+            at={nozzle}
+            operating={operating}
+            title={`Tobera de descarga del NEA en el tanque ${tank === "inner1" ? "interior 1" : "interior 2"}: en su zona trasera, lejos de la entrada del venteo`}
+          />
+        </g>
+      ))}
       <NgsChain
         operating={operating}
         highFlow={state.flightPhase === "DESCENT"}
         status={state.ngsStatus}
         onCycle={() => dispatch({ type: "setNgsStatus", status: next })}
         sensorId="fuel-tp5-ngs"
-        note={`TP5 2.5, componentes 19 y 20: entrega NEA (< 12 % de O2) a dos toberas por tanque interior
+        note={`TP5 2.5, componentes 19 y 20: entrega NEA (< 12 % de O2) a los dos tanques interiores, una tobera en cada uno
 ${operating ? "INERTIZANDO (en vuelo)" : "En tierra está apagado"}`}
       />
     </g>

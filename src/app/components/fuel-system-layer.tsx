@@ -120,7 +120,15 @@ const surgeLabelAt = (side: FeedSide): P =>
 /** Vent channels: the center tank one right behind the spar, the main tank one behind it. */
 const VENT_DC = 0.05;
 const MAIN_VENT_DC = 0.14;
-const MANIFOLD_DC = 0.55;
+/**
+ * Manifold: en el central, a 0,55 m del larguero; en el ala, a 0,8 m para
+ * dejar lugar a la bomba FWD entre la galería y el manifold. Entre los dos
+ * va en diagonal recta (ver `LEFT.wingStart` y `LEFT.centerKnee`).
+ */
+const manifoldDc = (s: number) => {
+  const a = Math.abs(s);
+  return a <= 2.4 ? 0.55 : a >= 2.8 ? 0.8 : 0.55 + ((a - 2.4) / 0.4) * 0.25;
+};
 /** Refuel gallery: closer to the spar over the center tank, to pass forward of the NGS outlet. */
 const galleryDc = (s: number) => {
   const a = Math.abs(s);
@@ -138,7 +146,7 @@ function gallerySegment(s0: number, s1: number): P[] {
 // spar valve to the side of body, where it follows the spar bend into the
 // center tank and drops straight aft, in line with its center pump, to the
 // crossfeed line that joins both sides just forward of the rear spar
-const manifoldAt = (s: number): P => behindFrontSpar(s, MANIFOLD_DC);
+const manifoldAt = (s: number): P => behindFrontSpar(s, manifoldDc(s));
 /**
  * Stations along the wing manifold (|s|, m). The main tank pumps are just
  * outboard of rib 5 (JCT-0151, b737.org.uk pump locations): FWD by the front
@@ -154,7 +162,7 @@ const STA = { fwd: 5.0, tap: 5.3, bypass: 5.6, aft: 5.82, bandEnd: 6.0, spar: 6.
  * trasero y la FWD entre la galería de carga y el manifold, con la check valve
  * integrada en la salida de la carcasa porque no queda lugar para el símbolo.
  */
-const FWD_PUMP_DC = 0.4;
+const FWD_PUMP_DC = 0.45;
 /** Distancia de la AFT por delante del larguero trasero, en unidades del plano. */
 const AFT_PUMP_AHEAD = 1.9;
 /** Center pumps right on the rear spar (wheel well wall), with room for their check valves below the crossfeed line. */
@@ -174,10 +182,15 @@ const LEFT = {
   fwdPump: behindFrontSpar(STA.fwd, FWD_PUMP_DC),
   aftPump: pt(X(-STA.aft), rearSparY(STA.aft) - AFT_PUMP_AHEAD),
   bypassPort: behindFrontSpar(STA.bypass, 1.45),
-  bypassCheck: behindFrontSpar(STA.bypass, 1.0),
+  bypassCheck: behindFrontSpar(STA.bypass, 1.12),
   ctrPump: pt(X(-1.15), CENTER_PUMP_Y),
   /** Bend at the side of body, and the turn aft above the center pump. */
-  sideOfBody: manifoldAt(SIDE_OF_BODY),
+  /**
+   * El manifold pasa del ala al central en un solo tramo recto: de la franja
+   * del ala (a 3 m) al codo del central, justo antes de su bajada.
+   */
+  wingStart: manifoldAt(3.0),
+  centerKnee: manifoldAt(1.45),
   dropTop: manifoldAt(1.15),
   apuTee: manifoldAt(STA.tap),
 };
@@ -319,12 +332,13 @@ const SCAVENGE_OUTLET: P = [JET_PUMP[0] - 2.6, JET_PUMP[1]];
 // which runs inside the tanks behind the front spar (the line to tank No. 1
 // crosses the center tank, JCT-0151 28-21) with a fueling valve in each tank
 // (FCOM 12.20.3); the manual defueling valve joins the right manifold to the
-// gallery outboard of engine No. 2
+// gallery, operated from its own hatch in the leading edge just inboard of the
+// fueling panel (b737.org.uk "Defueling Valve")
 const RECEPTACLE: P = pt(X(7.7), Y(19.2));
 const GALLERY_NODES: { id: TankId | "defuel" | "receptacle"; s: number }[] = [
   { id: "tank1", s: -4.85 },
   { id: "center", s: 0.85 },
-  { id: "defuel", s: STA.tap },
+  { id: "defuel", s: 7.2 },
   { id: "receptacle", s: 7.7 },
   { id: "tank2", s: 8.5 },
 ];
@@ -345,8 +359,29 @@ const FUELING_VALVE: Record<TankId, { at: P; angle: number; outlet: P[] }> = {
 };
 /** Diffuser on the tank No. 2 line, which evens its filling rate with tank No. 1. */
 const DIFFUSER: P = pt(X(8.5), Y(midChordC(8.5, 0.5)) - 0.8);
-const DEFUEL_LINE: P[] = [onSide("right", manifoldAt(STA.tap)), galleryAt(STA.tap)];
-const DEFUEL_VALVE: P = pt(DEFUEL_LINE[0][0], (DEFUEL_LINE[0][1] + DEFUEL_LINE[1][1]) / 2);
+/**
+ * Línea de defueling: toda adentro del tanque. Sale del manifold derecho
+ * entre las bombas y la spar valve, corre hacia afuera entre el manifold y la
+ * galería y entra a la galería justo hacia adentro del receptáculo. La
+ * válvula está montada en el larguero delantero: el cuerpo del lado del
+ * tanque y la manija del lado seco, en su propia tapa del borde de ataque al
+ * lado del panel de carga (foto "Defueling Valve" del video). Así ningún caño
+ * de combustible corre por el borde de ataque, junto al conducto del anti-ice.
+ */
+const DEFUEL_RUN_DC = 0.52;
+const DEFUEL_GALLERY_S = 7.2;
+const DEFUEL_VALVE_S = 6.9;
+/** Tapa de acceso a la manija, en el borde de ataque delante de la válvula. */
+const DEFUEL_HATCH_DC = -0.55;
+const defuelRunAt = (s: number): P => onSide("right", behindFrontSpar(s, DEFUEL_RUN_DC));
+const DEFUEL_LINE: P[] = [
+  onSide("right", manifoldAt(STA.tap)),
+  defuelRunAt(STA.tap),
+  defuelRunAt(DEFUEL_GALLERY_S),
+  galleryAt(DEFUEL_GALLERY_S),
+];
+const DEFUEL_VALVE: P = defuelRunAt(DEFUEL_VALVE_S);
+const DEFUEL_HATCH: P = onSide("right", behindFrontSpar(DEFUEL_VALVE_S, DEFUEL_HATCH_DC));
 /** Fueling panel door, beside the receptacle. */
 const FUELING_PANEL_AT: P = [RECEPTACLE[0] + 1.5, RECEPTACLE[1] + 4.5];
 
@@ -559,20 +594,71 @@ export const NGS_NEA_CHECK: P = [NGS_NEA_OUT[0], NGS_Y + 2.9];
 /**
  * Distribución del NEA en el original: baja por fuera del pack izquierdo al
  * pozo del tren izquierdo (manguera dieléctrica y arrestallamas), entra al
- * tanque central por un pasamuros del larguero trasero y sigue hasta el tubo
- * de venteo izquierdo, donde una tobera eyectora la reparte (47-21-00).
+ * tanque central por un pasamuros del larguero trasero y descarga enseguida
+ * por una tobera en la zona trasera del tanque. La tobera queda lejos de la
+ * entrada del canal de venteo (adelante, junto al larguero delantero) para
+ * que el NEA barra el espacio libre antes de salir por el venteo, en vez de
+ * irse directo por él. La ubicación exacta de la tobera es estimada.
  */
-const NEA_ROW_Y = 251.5;
+/** Fila del NEA debajo del codo del manifold, para que su esquina no caiga sobre la diagonal. */
+const NEA_ROW_Y = 253.7;
 const NEA_DOWN_X = 355.6;
-const NEA_UP_X = 353;
-const NEA_WELL_Y = 292;
-const NEA_TANK_ROW_Y = 278;
-const NEA_TANK_X = 342.5;
+export const NEA_UP_X = 353;
+export const NEA_WELL_Y = 292;
+/** Tobera de descarga del NEA, apuntando hacia adelante, justo adentro del larguero trasero. */
+export const NEA_NOZZLE: P = [NEA_UP_X, 276.6];
+export const NEA_NOZZLE_BASE = 0.6;
+/**
+ * Tramo común de la línea de NEA, el mismo en los dos aviones: de la cadena
+ * del NGS al pozo del tren izquierdo, por el arrestallamas y la manguera
+ * dieléctrica, hasta el pie de la subida al larguero trasero.
+ */
+export const NEA_WELL_ROUTE: P[] = [
+  NGS_NEA_OUT,
+  [NGS_NEA_OUT[0], NEA_ROW_Y],
+  [NEA_DOWN_X, NEA_ROW_Y],
+  [NEA_DOWN_X, NEA_WELL_Y],
+  [NEA_UP_X, NEA_WELL_Y],
+];
 const NEA_ARRESTOR: P = [NEA_DOWN_X, 288];
 const NEA_HOSE: P = [(NEA_DOWN_X + NEA_UP_X) / 2, NEA_WELL_Y];
 const NEA_SPAR_FITTING: P = pt(NEA_UP_X, rearSparY((380 - NEA_UP_X) / U));
 /** NGS operability indicator, next to the APU ground control panel (P28). */
 export const NGS_INDICATOR_AT: P = [397.6, 296.6];
+/**
+ * Señal eléctrica del controlador del NGS a su indicador (no es una línea de
+ * fluido): de la punta de la cadena baja entre el pack izquierdo y el rótulo
+ * del tanque central, pasa por detrás de los packs
+ * y entra al hueco del tren derecho, a la izquierda del indicador.
+ */
+const NGS_SIGNAL_X = 379.1;
+const NGS_SIGNAL_ROW_Y = 272;
+const NGS_SIGNAL_WELL_X = 393.4;
+export const NGS_SIGNAL_ROUTE: P[] = [
+  [NGS_NEA_OUT[0] + 0.55, NGS_Y],
+  [NGS_SIGNAL_X, NGS_Y],
+  [NGS_SIGNAL_X, NGS_SIGNAL_ROW_Y],
+  [NGS_SIGNAL_WELL_X, NGS_SIGNAL_ROW_Y],
+  [NGS_SIGNAL_WELL_X, NGS_INDICATOR_AT[1]],
+  [NGS_INDICATOR_AT[0] - 1.5, NGS_INDICATOR_AT[1]],
+];
+
+/** Línea de señal eléctrica, fina y punteada, sin color de fluido. */
+export function SignalLine({ points, title }: { points: P[]; title: string }) {
+  return (
+    <polyline
+      points={points.map(([x, y]) => `${x},${y}`).join(" ")}
+      fill="none"
+      stroke="#a1a1aa"
+      strokeOpacity="0.6"
+      strokeWidth="0.16"
+      strokeDasharray="0.35 0.35"
+      strokeLinejoin="round"
+    >
+      <title>{title}</title>
+    </polyline>
+  );
+}
 
 // Wing sweep at mid chord, for the tank labels
 const LABEL_ANGLE = (Math.atan((0.501 + 0.382) / 2) * 180) / Math.PI;
@@ -1048,7 +1134,8 @@ const MANIFOLD_NODES: ManifoldNode[] = (() => {
       { id: `bypass${n}`, side: s, at: on(manifoldAt(STA.bypass)) },
       s === "left" ? { id: "apu", side: s, at: LEFT.apuTee } : { id: "defuel", side: s, at: on(manifoldAt(STA.tap)) },
       { id: `fwd${n}`, side: s, at: on(manifoldAt(STA.fwd)) },
-      { id: `sideOfBody${n}`, side: s, at: on(LEFT.sideOfBody) },
+      { id: `wingStart${n}`, side: s, at: on(LEFT.wingStart) },
+      { id: `centerKnee${n}`, side: s, at: on(LEFT.centerKnee) },
       { id: `dropTop${n}`, side: s, at: on(LEFT.dropTop) },
       { id: s === "left" ? "ctrL" : "ctrR", side: s, at: CROSSFEED_TEE[s] },
     ];
@@ -1184,7 +1271,8 @@ function PumpControl({ pump }: { pump: PumpId }) {
         : !state.pumpSwitches[pump]
           ? "switch en OFF"
           : "SIN COMBUSTIBLE EN LA ENTRADA (baja presión)";
-  const discharge = -90;
+  // Descarga hacia su manifold: las FWD hacia atrás (el manifold corre detrás de ellas), el resto hacia adelante
+  const discharge = pump.startsWith("fwd") ? 90 : -90;
   return (
     <g
       transform={`translate(${x} ${y})`}
@@ -1670,21 +1758,36 @@ Se cierra sola con el tanque lleno (float switch)`}</title>
         )}
       >
         <circle cx={DEFUEL_VALVE[0]} cy={DEFUEL_VALVE[1]} r="1.7" fill="transparent" />
-        <ShutoffValve
-          x={DEFUEL_VALVE[0]}
-          y={DEFUEL_VALVE[1]}
-          angle={90}
-          open={defuelOpen}
-          title={`Manual defueling valve · larguero delantero derecho, afuera del motor 2
-Une el manifold del motor con la estación de carga para defueling y transferencia en tierra
-Con el camión conectado y ninguna fueling valve abierta, descarga: con bombas a presión; sin bombas, el camión aspira por las bypass valves (tanque 2, y el 1 sólo junto con el 2 por el crossfeed)
-Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarla" : "abrirla"})`}
+        {/* Tapa de acceso en el borde de ataque, de fondo como las de inspección */}
+        <ellipse
+          cx={DEFUEL_HATCH[0]}
+          cy={DEFUEL_HATCH[1]}
+          rx="1.5"
+          ry="0.95"
+          transform={`rotate(${r2(GALLERY_ANGLE)} ${DEFUEL_HATCH[0]} ${DEFUEL_HATCH[1]})`}
+          fill="none"
+          stroke="#a1a1aa"
+          strokeOpacity="0.45"
+          strokeWidth="0.12"
+          className="pointer-events-none"
         />
+        {/* Manija manual, dentro de la tapa */}
         <path
-          d={`M ${DEFUEL_VALVE[0] + 0.75} ${DEFUEL_VALVE[1]} H ${DEFUEL_VALVE[0] + 1.35} M ${DEFUEL_VALVE[0] + 1.35} ${DEFUEL_VALVE[1] - 0.45} V ${DEFUEL_VALVE[1] + 0.45}`}
+          d="M -0.45 0 H 0.45"
+          transform={`translate(${DEFUEL_HATCH[0]} ${DEFUEL_HATCH[1]}) rotate(${r2(GALLERY_ANGLE)})`}
           className="stroke-white pointer-events-none"
           strokeWidth="0.2"
           strokeLinecap="round"
+        />
+        <ShutoffValve
+          x={DEFUEL_VALVE[0]}
+          y={DEFUEL_VALVE[1]}
+          angle={GALLERY_ANGLE}
+          open={defuelOpen}
+          title={`Manual defueling valve · montada en el larguero delantero derecho; la manija se opera desde su tapa del borde de ataque, justo hacia adentro del panel de carga
+Une el manifold del motor con la estación de carga para defueling y transferencia en tierra
+Con el camión conectado y ninguna fueling valve abierta, descarga: con bombas a presión; sin bombas, el camión aspira por las bypass valves (tanque 2, y el 1 sólo junto con el 2 por el crossfeed)
+Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarla" : "abrirla"})`}
         />
       </g>
 
@@ -1951,22 +2054,51 @@ Indicador: ${NGS_TEXT[status]} (clic para pasar a ${NGS_TEXT[next]})`}</title>
   );
 }
 
+/** Check valve, arrestallamas y manguera dieléctrica del tramo común de NEA (los dos aviones). */
+export function NeaWellEquipment() {
+  return (
+    <>
+      <CheckValveGlyph x={NGS_NEA_CHECK[0]} y={NGS_NEA_CHECK[1]} angle={90} />
+      <g transform={`translate(${NEA_ARRESTOR[0]} ${NEA_ARRESTOR[1]})`}>
+        <title>Arrestallamas de la línea de NEA (panal), pozo del tren principal izquierdo</title>
+        <rect x="-0.7" y="-0.9" width="1.4" height="1.8" rx="0.2" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
+        <path d="M -0.7 -0.3 H 0.7 M -0.7 0.3 H 0.7 M 0 -0.9 V 0.9" stroke="#ffffff" strokeWidth="0.1" />
+      </g>
+      <g transform={`translate(${NEA_HOSE[0]} ${NEA_HOSE[1]})`}>
+        <title>Manguera dieléctrica de la línea de NEA (protección de los tanques contra rayos), pozo del tren izquierdo</title>
+        <rect x="-1.1" y="-0.55" width="2.2" height="1.1" rx="0.5" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.18" />
+        <path d="M -0.8 0 Q -0.6 -0.35 -0.4 0 T 0 0 T 0.4 0 T 0.8 0" fill="none" stroke="#ffffff" strokeWidth="0.12" />
+      </g>
+    </>
+  );
+}
+
+/** Pasamuros de la línea de NEA en el larguero trasero. */
+export function NeaSparFitting({ at }: { at: P }) {
+  return (
+    <g transform={`translate(${at[0]} ${at[1]})`}>
+      <title>Pasamuros de la línea de NEA en el larguero trasero (pared delantera del pozo del tren)</title>
+      <rect x="-0.6" y="-0.6" width="1.2" height="1.2" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
+    </g>
+  );
+}
+
+/** Tobera de descarga del NEA, apuntando hacia adelante. */
+export function NeaNozzle({ at, operating, title }: { at: P; operating: boolean; title: string }) {
+  return (
+    <g transform={`translate(${at[0]} ${at[1]}) rotate(90)`}>
+      <title>{title}</title>
+      <polygon points="0.6,-0.7 0.6,0.7 -0.35,0" className="fill-sim-surface stroke-white" strokeWidth="0.14" strokeLinejoin="round" />
+      <polygon points="0.42,-0.36 0.42,0.36 -0.08,0" fill={operating ? NEA : IDLE} />
+    </g>
+  );
+}
+
 function NgsModule() {
   const { state, indications, dispatch } = useFuel();
   const operating = indications.ngs.operating;
   const next = NGS_CYCLE[(NGS_CYCLE.indexOf(state.ngsStatus) + 1) % NGS_CYCLE.length];
-  const [ventX, ventY] = ventRoute("left")[0];
-  const nea: P[] = [
-    NGS_NEA_OUT,
-    [NGS_NEA_OUT[0], NEA_ROW_Y],
-    [NEA_DOWN_X, NEA_ROW_Y],
-    [NEA_DOWN_X, NEA_WELL_Y],
-    [NEA_UP_X, NEA_WELL_Y],
-    [NEA_UP_X, NEA_TANK_ROW_Y],
-    [NEA_TANK_X, NEA_TANK_ROW_Y],
-    [NEA_TANK_X, ventY],
-    [ventX + 0.5, ventY],
-  ];
+  const nea: P[] = [...NEA_WELL_ROUTE, [NEA_UP_X, NEA_NOZZLE[1] + NEA_NOZZLE_BASE]];
   return (
     <g data-fuel-zone="ngs-distribution">
       <FuelLine
@@ -1976,28 +2108,15 @@ function NgsModule() {
         flowing={operating}
         tier="fine"
         dash="0.8 0.5"
-        title="NEA: por el pozo del tren izquierdo y el larguero trasero hasta el tubo de venteo izquierdo del tanque central"
+        title="NEA: por el pozo del tren izquierdo y el larguero trasero hasta su tobera en el tanque central"
       />
-      <CheckValveGlyph x={NGS_NEA_CHECK[0]} y={NGS_NEA_CHECK[1]} angle={90} />
-      <g transform={`translate(${NEA_ARRESTOR[0]} ${NEA_ARRESTOR[1]})`}>
-        <title>Arrestallamas de la línea de NEA (panal), pozo del tren principal izquierdo</title>
-        <rect x="-0.7" y="-0.9" width="1.4" height="1.8" rx="0.2" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
-        <path d="M -0.7 -0.3 H 0.7 M -0.7 0.3 H 0.7 M 0 -0.9 V 0.9" stroke="#ffffff" strokeWidth="0.1" />
-      </g>
-      <g transform={`translate(${NEA_HOSE[0]} ${NEA_HOSE[1]})`}>
-        <title>Manguera dieléctrica de la línea de NEA (protección del tanque central contra rayos), pozo del tren izquierdo</title>
-        <rect x="-1.1" y="-0.55" width="2.2" height="1.1" rx="0.5" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.18" />
-        <path d="M -0.8 0 Q -0.6 -0.35 -0.4 0 T 0 0 T 0.4 0 T 0.8 0" fill="none" stroke="#ffffff" strokeWidth="0.12" />
-      </g>
-      <g transform={`translate(${NEA_SPAR_FITTING[0]} ${NEA_SPAR_FITTING[1]})`}>
-        <title>Pasamuros de la línea de NEA en el larguero trasero (pared delantera del pozo del tren)</title>
-        <rect x="-0.6" y="-0.6" width="1.2" height="1.2" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
-      </g>
-      <g transform={`translate(${ventX} ${ventY})`}>
-        <title>Tobera eyectora del NEA en el tubo de venteo izquierdo del tanque central: lo rocía en el tanque</title>
-        <polygon points="0.6,-0.7 0.6,0.7 -0.35,0" className="fill-sim-surface stroke-white" strokeWidth="0.14" strokeLinejoin="round" />
-        <polygon points="0.42,-0.36 0.42,0.36 -0.08,0" fill={operating ? NEA : IDLE} />
-      </g>
+      <NeaWellEquipment />
+      <NeaSparFitting at={NEA_SPAR_FITTING} />
+      <NeaNozzle
+        at={NEA_NOZZLE}
+        operating={operating}
+        title="Tobera de descarga del NEA en el tanque central (ubicación estimada): lejos de la entrada del venteo, para que el NEA barra el espacio libre del tanque antes de salir"
+      />
       <NgsChain
         operating={operating}
         highFlow={state.flightPhase === "DESCENT"}
@@ -2015,21 +2134,24 @@ function NgsIndicatorMarker({ onOpen }: { onOpen: () => void }) {
   const { state } = useFuel();
   const color = state.ngsStatus === "operational" ? "#22c55e" : state.ngsStatus === "degraded" ? "#3b6bff" : AMBER;
   return (
-    <g
-      transform={`translate(${NGS_INDICATOR_AT[0]} ${NGS_INDICATOR_AT[1]})`}
-      data-sensor-id="ngs-indicator"
-      {...controlProps("Abrir el indicador del NGS", onOpen)}
-    >
-      <title>{`Indicador de operabilidad del NGS · hueco del tren principal derecho, junto al panel P28
+    <>
+      <SignalLine points={NGS_SIGNAL_ROUTE} title="Señal del controlador del NGS a su indicador de operabilidad (eléctrica)" />
+      <g
+        transform={`translate(${NGS_INDICATOR_AT[0]} ${NGS_INDICATOR_AT[1]})`}
+        data-sensor-id="ngs-indicator"
+        {...controlProps("Abrir el indicador del NGS", onOpen)}
+      >
+        <title>{`Indicador de operabilidad del NGS · hueco del tren principal derecho, junto al panel P28
 Luz: ${NGS_TEXT[state.ngsStatus]}
 (Clic para abrir el indicador)`}</title>
-      <rect x="-1.9" y="-1.6" width="3.8" height="3.2" fill="transparent" />
-      <rect x="-1.5" y="-1" width="3" height="2" rx="0.3" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.25" />
-      <circle r="0.45" fill={color} />
-      <TinyLabel x={-1.9} y={0} anchor="end" className="fill-zinc-300">
-        NGS
-      </TinyLabel>
-    </g>
+        <rect x="-1.9" y="-1.6" width="3.8" height="3.2" fill="transparent" />
+        <rect x="-1.5" y="-1" width="3" height="2" rx="0.3" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.25" />
+        <circle r="0.45" fill={color} />
+        <TinyLabel x={-1.9} y={0} anchor="end" className="fill-zinc-300">
+          NGS
+        </TinyLabel>
+      </g>
+    </>
   );
 }
 
