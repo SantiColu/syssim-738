@@ -334,12 +334,26 @@ const SCAVENGE_OUTLET: P = [JET_PUMP[0] - 2.6, JET_PUMP[1]];
 // (FCOM 12.20.3); the manual defueling valve joins the right manifold to the
 // gallery, operated from its own hatch in the leading edge just inboard of the
 // fueling panel (b737.org.uk "Defueling Valve")
-const RECEPTACLE: P = pt(X(7.7), Y(19.2));
+/**
+ * Estación de carga, la misma en los dos aviones: el receptáculo y el panel
+ * de carga lado a lado en la misma bahía (foto "Refuelling Panel" del video),
+ * el receptáculo hacia adentro. En el avión están en el intradós del borde de
+ * ataque derecho; en el plano se dibujan detrás del larguero, porque
+ * delante no hay lugar junto al conducto del anti-ice, pegados a la línea de
+ * carga (galería del original y troncal del TP5, ambas a 0,25 m del larguero
+ * en el ala). Quedan entre las válvulas de carga del TP5 (7,5 y 8,5 m), uno a cada lado de su costilla de 8 m.
+ */
+export const RECEPTACLE_S = 7.82;
+export const RECEPTACLE: P = pt(X(RECEPTACLE_S), Y(frontSparC(RECEPTACLE_S) + 0.25 + 0.2));
+const FUELING_PANEL_S = 8.24;
+export const FUELING_PANEL_AT: P = pt(X(FUELING_PANEL_S), Y(frontSparC(FUELING_PANEL_S) + 0.25 + 0.17));
+/** El panel se dibuja paralelo al larguero, como su puerta. */
+export const FUELING_PANEL_ANGLE = r2((Math.atan(0.501) * 180) / Math.PI);
 const GALLERY_NODES: { id: TankId | "defuel" | "receptacle"; s: number }[] = [
   { id: "tank1", s: -4.85 },
   { id: "center", s: 0.85 },
   { id: "defuel", s: 7.2 },
-  { id: "receptacle", s: 7.7 },
+  { id: "receptacle", s: RECEPTACLE_S },
   { id: "tank2", s: 8.5 },
 ];
 const GALLERY_ANGLE = (Math.atan(0.501) * 180) / Math.PI;
@@ -382,8 +396,6 @@ const DEFUEL_LINE: P[] = [
 ];
 const DEFUEL_VALVE: P = defuelRunAt(DEFUEL_VALVE_S);
 const DEFUEL_HATCH: P = onSide("right", behindFrontSpar(DEFUEL_VALVE_S, DEFUEL_HATCH_DC));
-/** Fueling panel door, beside the receptacle. */
-const FUELING_PANEL_AT: P = [RECEPTACLE[0] + 1.5, RECEPTACLE[1] + 4.5];
 
 // Vents: tank vent channels under the upper skin to the surge tanks (the
 // center tank vents to both), NACA scoop at 14.7 m (D6-58325-7), float valve
@@ -1704,7 +1716,7 @@ function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
         );
       })}
       <FuelLine
-        points={fueling.defuelFeed.kind !== "none" ? [galleryAt(7.7), RECEPTACLE] : [RECEPTACLE, galleryAt(7.7)]}
+        points={fueling.defuelFeed.kind !== "none" ? [galleryAt(RECEPTACLE_S), RECEPTACLE] : [RECEPTACLE, galleryAt(RECEPTACLE_S)]}
         color={REFUEL}
         state={truck ? "active" : "none"}
         flowing={truck && (flows.some((flow) => flow !== 0))}
@@ -1802,15 +1814,17 @@ Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarl
         data-sensor-id="fueling-panel"
         {...controlProps("Abrir el panel de carga de combustible (P15)", onOpenPanel)}
       >
-        <title>{`Test gages and fueling panel (P15) · borde de ataque del ala derecha
+        <title>{`Test gages and fueling panel (P15) · intradós del borde de ataque derecho, al lado del receptáculo
 Al abrir la puerta se energiza el panel
 (Clic para abrir el panel)`}</title>
-        <rect x="-2.3" y="-1.6" width="4.6" height="3.2" fill="transparent" />
-        <rect x="-1.9" y="-1.2" width="3.8" height="2.4" rx="0.3" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.3" />
-        {(["tank2", "center", "tank1"] as const).map((tank, i) => (
-          <circle key={tank} cx={-1.1 + i * 1.1} cy="0" r="0.32" fill={fueling.valveLightLit[tank] ? "#3b6bff" : "#3f3f46"} />
-        ))}
-        <TinyLabel x={0} y={2.3} className="fill-zinc-300">
+        <g transform={`rotate(${FUELING_PANEL_ANGLE})`}>
+          <rect x="-2.3" y="-1.6" width="4.6" height="3.2" fill="transparent" />
+          <rect x="-1.9" y="-1.2" width="3.8" height="2.4" rx="0.3" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.3" />
+          {(["tank2", "center", "tank1"] as const).map((tank, i) => (
+            <circle key={tank} cx={-1.1 + i * 1.1} cy="0" r="0.32" fill={fueling.valveLightLit[tank] ? "#3b6bff" : "#3f3f46"} />
+          ))}
+        </g>
+        <TinyLabel x={-0.6} y={3.3} className="fill-zinc-300">
           P15
         </TinyLabel>
       </g>
@@ -2298,12 +2312,15 @@ Estación a lo largo del ala estimada`}</title>
  * intradós, un poco hacia adentro de la toma NACA (foto del video). Abre si
  * el flame arrestor se tapa y queda abierta hasta que se la repone en tierra.
  */
-export function VentReliefValve({ at, side }: { at: P; side: FeedSide }) {
+export function VentReliefValve({ at, side, title }: { at: P; side: FeedSide; title?: string }) {
   return (
     <g transform={`translate(${at[0]} ${at[1]})`}>
-      <title>{`Pressure relief valve del surge tank ${side === "left" ? "izquierdo" : "derecho"}: en su propia tapa del intradós, hacia adentro de la toma NACA
+      <title>
+        {title ??
+          `Pressure relief valve del surge tank ${side === "left" ? "izquierdo" : "derecho"}: en su propia tapa del intradós, hacia adentro de la toma NACA
 Protege el tanque si se tapa el flame arrestor del venteo; una vez que abre queda abierta hasta que la reponen en tierra
-(Si el avión tiene esta válvula, tiene flame arrestor)`}</title>
+(Si el avión tiene esta válvula, tiene flame arrestor)`}
+      </title>
       {/* Su tapa ovalada doble, de fondo, con el eje mayor sobre la envergadura */}
       <g transform={`rotate(${r2((side === "left" ? -1 : 1) * WING_PANEL_ANGLE)})`} fill="none" stroke="#a1a1aa" strokeOpacity="0.3" strokeWidth="0.12" className="pointer-events-none">
         <ellipse rx="2.4" ry="1.15" />

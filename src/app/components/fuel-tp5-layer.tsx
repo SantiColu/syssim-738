@@ -67,6 +67,8 @@ import {
   NEA,
   NgsBleedInlet,
   NgsChain,
+  FUELING_PANEL_ANGLE,
+  FUELING_PANEL_AT,
   NEA_NOZZLE,
   NEA_NOZZLE_BASE,
   NEA_UP_X,
@@ -75,9 +77,12 @@ import {
   NeaNozzle,
   NeaSparFitting,
   NeaWellEquipment,
+  RECEPTACLE,
+  RECEPTACLE_S,
   PumpGlyph,
   REFUEL,
   SolenoidValveGlyph,
+  VentReliefValve,
   VentScoopGlyph,
   SystemTerminal,
   TankPort,
@@ -126,7 +131,8 @@ const SURGE_SHAPE = wingBox(RIB22, RIB25);
 
 // Celda colectora: bombas y colector en el cajón central (relativos al larguero trasero, como en el TP)
 const C_MANIFOLD = rearSparC(0) - 0.82;
-const C_PUMPS = rearSparC(0) - 0.3;
+/** Bombas pegadas al larguero trasero, a la misma distancia que las centrales del original (1,6 unidades del plano). */
+const C_PUMPS = rearSparC(0) - 1.6 / U;
 const S_PUMP = { a: 0.9, b: 1.6 };
 const S_BYPASS = (S_PUMP.a + S_PUMP.b) / 2;
 const S_APU_TEE = S_PUMP.a + 0.18;
@@ -237,13 +243,8 @@ const trunkC = (s: number) => {
         : REFUEL_CENTER_DC + ((a - TRUNK_BEND.in) / (TRUNK_BEND.out - TRUNK_BEND.in)) * (REFUEL_DC - REFUEL_CENTER_DC);
   return frontSparC(s) + dc;
 };
-const S_RECEPTACLE = 7.7;
-/**
- * El TP lo dibuja 1 m delante del larguero delantero, pero a 7,7 m del eje el
- * borde de ataque está sólo ~0,55 m delante: se lo pone dentro del borde de
- * ataque, en el intradós.
- */
-const RECEPTACLE: P = onSide("right", L(S_RECEPTACLE, frontSparC(S_RECEPTACLE) - 0.35));
+/** Estación de carga: la misma que el original (receptáculo y panel en el borde de ataque derecho). */
+const S_RECEPTACLE = RECEPTACLE_S;
 const S_FUELING_VALVE: Record<"inner" | "outer", number> = { inner: 7.5, outer: 8.5 };
 /** Nodos de la troncal de carga, de izquierda a derecha (s con signo: negativo a la izquierda). */
 const TRUNK_NODES: { id: Tp5TankId | "defuel" | "receptacle"; s: number }[] = [
@@ -277,7 +278,7 @@ const fuelingBranch = (tank: Tp5TankId): P[] => {
 const DEFUEL_VALVE = onSide("right", L(S_DEFUEL, frontSparC(S_DEFUEL) + (FEED_DC + REFUEL_DC) / 2));
 const DEFUEL_LINE: P[] = [onSide("right", L(S_DEFUEL, frontSparC(S_DEFUEL) + FEED_DC)), trunkAt(S_DEFUEL)];
 /** Puerta del panel de carga, junto al receptáculo. */
-export const TP5_FUELING_PANEL_AT: P = [RECEPTACLE[0] + 3.2, RECEPTACLE[1] + 3];
+export const TP5_FUELING_PANEL_AT: P = FUELING_PANEL_AT;
 
 // Venteo (14-16)
 // Apenas pasando la costilla 22: el canal desemboca en el surge tank, no lo recorre
@@ -292,6 +293,8 @@ const VENT_ROUTES: P[][] = [
 ];
 const OUTER_DIVE_VENT = L(RIB22, midChordC(RIB22));
 const VENT_SCOOP = L(15.0, midChordC(15.0));
+/** Disco de alivio (parte del componente 16): en su tapa, hacia adentro de la NACA y a su misma cuerda, como en el original. */
+const VENT_RELIEF = L(14.5, midChordC(15.0));
 
 // Medición (17): 10 sondas por tanque interior y 7 por exterior, con las mismas
 // estaciones que el informe y el CAD (scripts/esquema_sistema.py, cad_combustible.py)
@@ -1017,12 +1020,14 @@ Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarl
         <title>{`Panel de carga · junto al receptáculo
 Al abrir la puerta se energiza el panel
 (Clic para abrir el panel)`}</title>
-        <rect x="-2.6" y="-1.6" width="5.2" height="3.2" fill="transparent" />
-        <rect x="-2.3" y="-1.2" width="4.6" height="2.4" rx="0.3" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.3" />
-        {(["outer2", "inner2", "inner1", "outer1"] as const).map((tank, i) => (
-          <circle key={tank} cx={-1.5 + i * 1} cy="0" r="0.3" fill={fueling.valveLightLit[tank] ? "#3b6bff" : "#3f3f46"} />
-        ))}
-        <TinyLabel x={0} y={-1.85} className="fill-zinc-300">
+        <g transform={`rotate(${FUELING_PANEL_ANGLE})`}>
+          <rect x="-2.6" y="-1.6" width="5.2" height="3.2" fill="transparent" />
+          <rect x="-2.3" y="-1.2" width="4.6" height="2.4" rx="0.3" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.3" />
+          {(["outer2", "inner2", "inner1", "outer1"] as const).map((tank, i) => (
+            <circle key={tank} cx={-1.5 + i * 1} cy="0" r="0.3" fill={fueling.valveLightLit[tank] ? "#3b6bff" : "#3f3f46"} />
+          ))}
+        </g>
+        <TinyLabel x={-0.6} y={3.3} className="fill-zinc-300">
           CARGA
         </TinyLabel>
       </g>
@@ -1060,6 +1065,12 @@ function VentTitles() {
     <g>
       {(["left", "right"] as const).map((side) => (
         <g key={side}>
+          <VentReliefValve
+            at={onSide(side, VENT_RELIEF)}
+            side={side}
+            title={`Disco de alivio del tanque de alivio ${side === "left" ? "izquierdo" : "derecho"} (TP5 2.5, componente 16): en su tapa del intradós, hacia adentro de la toma NACA
+Protege el tanque si se tapa el arrestallamas del venteo (por ejemplo, con hielo); una vez que revienta hay que reemplazarlo en tierra`}
+          />
           <circle cx={onSide(side, VENT_SCOOP)[0]} cy={onSide(side, VENT_SCOOP)[1]} r="1.2" fill="transparent">
             <title>{`Toma NACA del tanque de alivio ${side === "left" ? "izquierdo" : "derecho"} (TP5 2.5, componente 16)
 Ventea a la atmósfera y da presión positiva en vuelo; arrestallamas y disco de alivio
