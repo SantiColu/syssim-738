@@ -45,6 +45,7 @@ import {
 import type { NgsStatus } from "../simulation/fuel/fuel-system";
 import type { EngineId } from "../simulation/fire/fire-protection";
 import {
+  AccessDoors,
   AirframeFuelEquipment,
   CheckValveGlyph,
   ENGINE_CORE_ROUTE,
@@ -71,6 +72,7 @@ import {
   PumpGlyph,
   REFUEL,
   SolenoidValveGlyph,
+  VentScoopGlyph,
   SystemTerminal,
   TankPort,
   VENT,
@@ -397,7 +399,7 @@ function TankLabel({ tank }: { tank: Tp5TankId }) {
       )}
     >
       <title>{`${sign > 0 ? "Cargar" : "Quitar"} ${step} kg (atajo del simulador, como inyectar una falla)`}</title>
-      <circle r="0.95" className="fill-sim-surface stroke-zinc-400 transition-colors group-hover:stroke-white" strokeWidth="0.2" />
+      <circle r="0.95" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.2" />
       <path d={sign > 0 ? "M -0.5 0 H 0.5 M 0 -0.5 V 0.5" : "M -0.5 0 H 0.5"} className="stroke-zinc-200" strokeWidth="0.2" />
     </g>
   );
@@ -840,11 +842,13 @@ Estado: ${failed ? "FALLADO (no detecta)" : tripped ? "NIVEL BAJO DETECTADO" : "
               y="-0.6"
               width="1.2"
               height="1.2"
-              fill={failed ? "transparent" : tripped ? XFER : "transparent"}
-              stroke={failed ? FAILED : XFER}
+              className="fill-sim-surface"
+              stroke={failed ? FAILED : "#ffffff"}
               strokeWidth="0.22"
               strokeDasharray={failed ? "0.4 0.3" : undefined}
             />
+            {/* Contorno blanco; el color de la transferencia adentro cuando detecta nivel bajo */}
+            {!failed && <rect x="-0.32" y="-0.32" width="0.64" height="0.64" fill={tripped ? XFER : "#3f3f46"} />}
             {failed && <path d="M -0.6 -0.6 L 0.6 0.6 M -0.6 0.6 L 0.6 -0.6" stroke={FAILED} strokeWidth="0.18" />}
           </g>
         );
@@ -953,11 +957,13 @@ Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarl
         />
       </g>
 
-      <circle cx={RECEPTACLE[0]} cy={RECEPTACLE[1]} r="0.75" fill={truck ? REFUEL : "#a1a1aa"} className="stroke-sim-bg" strokeWidth="0.2">
+      <g>
         <title>{`Receptáculo de carga a presión por un solo punto, intradós del ala derecha (TP5 2.5, componente 11) · ${
           truck ? "manguera del camión CONECTADA" : "sin manguera (conectala con FUEL TRUCK)"
         }`}</title>
-      </circle>
+        <circle cx={RECEPTACLE[0]} cy={RECEPTACLE[1]} r="0.75" className="fill-sim-surface stroke-white" strokeWidth="0.2" />
+        <circle cx={RECEPTACLE[0]} cy={RECEPTACLE[1]} r="0.4" fill={truck ? REFUEL : "#a1a1aa"} />
+      </g>
       <g
         transform={`translate(${TP5_FUELING_PANEL_AT[0]} ${TP5_FUELING_PANEL_AT[1]})`}
         data-sensor-id="fuel-tp5-fueling-panel"
@@ -996,7 +1002,7 @@ function Vents() {
           ))}
           <TankPort at={onSide(side, OUTER_DIVE_VENT)} color={VENT} />
           <g transform={`translate(${onSide(side, VENT_SCOOP).join(" ")})`}>
-            <path d="M -0.9 0 L 0 -0.9 L 0.9 0 L 0.45 0.8 L -0.45 0.8 Z" fill={VENT} fillOpacity="0.2" stroke={VENT} strokeWidth="0.2" strokeLinejoin="round" />
+            <VentScoopGlyph />
           </g>
         </g>
       ))}
@@ -1122,6 +1128,7 @@ export function FuelTp5UnderLayer({ bleedShown }: { bleedShown: boolean }) {
 export function FuelTp5Layer({ onOpenFuelingPanel }: { onOpenFuelingPanel: () => void }) {
   return (
     <g data-layer="fuel-tp5" className="select-none" aria-label="Sistema de combustible del TP5">
+      <AccessDoors />
       <FuelCasingLayer>
         <CollectorFlappers />
         <GaugingProbes />

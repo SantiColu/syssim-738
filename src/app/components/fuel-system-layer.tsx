@@ -50,6 +50,7 @@ import type { EngineId } from "../simulation/fire/fire-protection";
 import { FuelingPanel, FUELING_PANEL_SIZE, NgsIndicator, NGS_INDICATOR_SIZE } from "./aircraft-panels";
 import {
   AMBER,
+  RED,
   controlProps,
   mirrorX,
   FlowDashes,
@@ -145,6 +146,17 @@ const manifoldAt = (s: number): P => behindFrontSpar(s, MANIFOLD_DC);
  * (right) between them; the spar valve outboard of the strut.
  */
 const STA = { fwd: 5.0, tap: 5.3, bypass: 5.6, aft: 5.82, bandEnd: 6.0, spar: 6.2 };
+/**
+ * Las bombas de los principales van montadas en el larguero (la FWD se ve
+ * detrás de los Krueger flaps y la AFT desde el hueco del tren; video "737
+ * Fuel", C. Brady, 31:30). En planta se dibujan dentro del tanque, lo más cerca
+ * del larguero que dejan las franjas de cañerías: la AFT pegada al larguero
+ * trasero y la FWD entre la galería de carga y el manifold, con la check valve
+ * integrada en la salida de la carcasa porque no queda lugar para el símbolo.
+ */
+const FWD_PUMP_DC = 0.4;
+/** Distancia de la AFT por delante del larguero trasero, en unidades del plano. */
+const AFT_PUMP_AHEAD = 1.9;
 /** Center pumps right on the rear spar (wheel well wall), with room for their check valves below the crossfeed line. */
 const CENTER_PUMP_Y = r2(rearSparY(0) - 1.6);
 /**
@@ -159,8 +171,8 @@ const LEFT = {
   manifoldEnd: manifoldAt(STA.bandEnd),
   /** Spar valve just forward of the front spar, outboard of the strut. */
   sparValve: behindFrontSpar(STA.spar, -0.25),
-  fwdPump: behindFrontSpar(STA.fwd, 1.0),
-  aftPump: pt(X(-STA.aft), rearSparY(STA.aft) - 3.3),
+  fwdPump: behindFrontSpar(STA.fwd, FWD_PUMP_DC),
+  aftPump: pt(X(-STA.aft), rearSparY(STA.aft) - AFT_PUMP_AHEAD),
   bypassPort: behindFrontSpar(STA.bypass, 1.45),
   bypassCheck: behindFrontSpar(STA.bypass, 1.0),
   ctrPump: pt(X(-1.15), CENTER_PUMP_Y),
@@ -254,13 +266,14 @@ export const engineFuelLine = (engine: EngineId): P[] =>
 // center tank to the APU fuel shutoff valve on the center section rear spar
 // (left wheel well), then aft along the left side of the fuselage with a
 // shroud to the tailcone (JCT-0151 28-25)
-const APU_ROUTE_DC = 0.2;
+// Un poco adelante del larguero trasero, para dejar lugar detrás al intercambiador hidráulico
+const APU_ROUTE_DC = 0.265;
 const APU_SOV_S = 1.6;
 /** APU fuel shutoff valve, shared with the fire layer. */
 export const APU_FUEL_SHUTOFF_VALVE_AT: P = pt(X(-APU_SOV_S), rearSparY(APU_SOV_S) + 3.5);
 const APU_CHECK: P = [LEFT.apuTee[0], LEFT.apuTee[1] + 2.6];
 /** APU bypass valve inlet in tank No. 1, just outboard of rib 5: suction feed with no pump pressure. */
-const APU_BYPASS_IN: P = pt(X(-4.88), 287);
+const APU_BYPASS_IN: P = pt(X(-4.88), 285.8);
 /** From the tank No. 1 tap to the shutoff valve (inside the tanks). */
 const APU_TANK_LINE: P[] = [
   LEFT.apuTee,
@@ -354,9 +367,16 @@ const MAIN_VENT_INLET_S = 5.3;
 function mainVentRoute(side: FeedSide): P[] {
   return [MAIN_VENT_INLET_S, 8, 12, RIB22 + 0.35].map((k) => onSide(side, behindFrontSpar(k, MAIN_VENT_DC)));
 }
-const ventScoop = (side: FeedSide) => onSide(side, pt(X(-14.7), Y(22.96)));
-/** Válvula de alivio del surge tank: en su tapa, un poco hacia adentro de la toma NACA (todavía en el surge tank). */
-const ventReliefValve = (side: FeedSide) => onSide(side, pt(X(-14.15), Y(22.96)));
+/**
+ * Toma NACA y válvula de alivio del surge tank, lado a lado a la misma cuerda
+ * (foto del video "Pressure relief valve"): la NACA en su tapa redonda y la
+ * válvula hacia adentro, en su tapa ovalada; el drenaje del surge tank, un
+ * poco atrás de esa tapa. En el surge tank no hay tapas de inspección.
+ */
+const SURGE_PANELS_C = 22.78;
+const ventScoop = (side: FeedSide) => onSide(side, pt(X(-14.7), Y(SURGE_PANELS_C)));
+const RELIEF_S = 14.2;
+const ventReliefValve = (side: FeedSide) => onSide(side, pt(X(-RELIEF_S), Y(SURGE_PANELS_C)));
 const ventFloatValve = (side: FeedSide) => onSide(side, pt(X(-RIB22), frontSparY(RIB22) + 5));
 const surgeDrainCheck = (side: FeedSide) => onSide(side, pt(X(-RIB22), rearSparY(RIB22) - 3));
 
@@ -386,10 +406,14 @@ const DRAIN_MAST_Y = 308.6;
  * Intercambiadores de calor hidráulicos: en el fondo de cada tanque principal
  * (sistema A en el 1, B en el 2), delante del larguero trasero junto al hueco
  * del tren, por donde pasan las líneas de drenaje de carcasa de las bombas.
- * Estación a lo largo del ala estimada.
+ * En el extremo interior, entre la costilla 5 y la línea del APU: es el punto
+ * bajo por el diedro, donde con sólo 760 kg (el mínimo para la EMDP en tierra)
+ * el intercambiador sigue cubierto. Estación exacta estimada.
  */
-const HYD_HX_S = 7.35;
-export const hydraulicHeatExchangerAt = (side: FeedSide): P => onSide(side, pt(X(-HYD_HX_S), rearSparY(HYD_HX_S) - 3.6));
+const HYD_HX_S = 4.98;
+/** Entre la línea del APU y el larguero trasero: sus líneas salen al hueco del tren sin cruzar nada. */
+const HYD_HX_Y = r2(rearSparY(HYD_HX_S) - 1.5);
+export const hydraulicHeatExchangerAt = (side: FeedSide): P => onSide(side, pt(X(-HYD_HX_S), HYD_HX_Y));
 const TEMP_STEPS = [15, 35, 50, -20, -45];
 
 /**
@@ -405,10 +429,10 @@ const S_MAIN_EJECTOR = 5.56;
 const MAIN_EJECTOR_AHEAD = 2.4;
 const WATER_EJECTORS: { id: string; tank: TankId; pumps: PumpId[]; at: P; tap: P; mainTank?: boolean }[] = [
   // tap: toma del caudal motriz sobre la descarga de la bomba (en las centrales, pasando su check valve)
-  { id: "tank1", tank: "tank1", pumps: ["fwd1", "aft1"], at: pt(X(-S_MAIN_EJECTOR), rearSparY(S_MAIN_EJECTOR) - MAIN_EJECTOR_AHEAD), mainTank: true, tap: [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2] },
+  { id: "tank1", tank: "tank1", pumps: ["fwd1", "aft1"], at: pt(X(-S_MAIN_EJECTOR), rearSparY(S_MAIN_EJECTOR) - MAIN_EJECTOR_AHEAD), mainTank: true, tap: [LEFT.aftPump[0], rearSparY(STA.aft) - 5.5] },
   { id: "ctrL", tank: "center", pumps: ["ctrL"], at: pt(X(-0.25), CENTER_PUMP_Y), tap: [LEFT.ctrPump[0], CROSSFEED_Y + 1.8] },
   { id: "ctrR", tank: "center", pumps: ["ctrR"], at: pt(X(0.25), CENTER_PUMP_Y), tap: onSide("right", [LEFT.ctrPump[0], CROSSFEED_Y + 1.8]) },
-  { id: "tank2", tank: "tank2", pumps: ["fwd2", "aft2"], at: pt(X(S_MAIN_EJECTOR), rearSparY(S_MAIN_EJECTOR) - MAIN_EJECTOR_AHEAD), mainTank: true, tap: onSide("right", [LEFT.aftPump[0], LEFT.aftPump[1] - 2.2]) },
+  { id: "tank2", tank: "tank2", pumps: ["fwd2", "aft2"], at: pt(X(S_MAIN_EJECTOR), rearSparY(S_MAIN_EJECTOR) - MAIN_EJECTOR_AHEAD), mainTank: true, tap: onSide("right", [LEFT.aftPump[0], rearSparY(STA.aft) - 5.5]) },
 ];
 /**
  * Cañerías de un eyector de agua (mismo dibujo que en el rediseño): motriz
@@ -441,22 +465,47 @@ const SUMP_DRAINS: { name: string; at: P }[] = [
   { name: "main tank No. 1, just outboard of rib 5", at: pt(X(-5.0), Y(midChordC(5.0, 0.75))) },
   { name: "main tank No. 2, just outboard of rib 5", at: pt(X(5.0), Y(midChordC(5.0, 0.75))) },
   { name: "center tank, near its middle", at: pt(X(0), Y(midChordC(0, 0.45))) },
-  { name: "left surge tank, outboard of rib 22", at: pt(X(-(RIB22 + 0.4)), Y(midChordC(RIB22 + 0.4, 0.7))) },
-  { name: "right surge tank, outboard of rib 22", at: pt(X(RIB22 + 0.4), Y(midChordC(RIB22 + 0.4, 0.7))) },
+  { name: "left surge tank, aft of the pressure relief panel", at: pt(X(-(RELIEF_S - 0.05)), Y(SURGE_PANELS_C + 0.19)) },
+  { name: "right surge tank, aft of the pressure relief panel", at: pt(X(RELIEF_S - 0.05), Y(SURGE_PANELS_C + 0.19)) },
 ];
+/**
+ * Tapas de inspección del intradós (video "737 Fuel", C. Brady: "Access
+ * Panels"): tapas ovaladas en fila a lo largo de toda el ala, que dan acceso a
+ * los principales, a los surge tanks y al tramo del tanque central que entra
+ * en el ala. Las tres interiores, sobre el tren principal, son resistentes a
+ * impactos (piedras o una cubierta que revienta). La cantidad es estimada: una
+ * por bahía entre costillas en los principales y tres en el tramo alar del
+ * central. En los surge tanks las tapas son las de la toma NACA y de la
+ * válvula de alivio (ver `VentScoopGlyph` y `VentReliefValve`).
+ */
+const ACCESS_DOOR_HALF = { rx: 2.2, ry: 1.15 };
+const ACCESS_DOOR_CHORD = 0.5;
+const ACCESS_DOOR_STATIONS: { s: number; impactResistant: boolean }[] = [
+  ...[0, 1, 2].map((k) => ({ s: SIDE_OF_BODY + ((k + 0.5) * (RIB5 - SIDE_OF_BODY)) / 3, impactResistant: true })),
+  ...Array.from({ length: 17 }, (_, k) => ({ s: (ribAt(5 + k) + ribAt(6 + k)) / 2, impactResistant: false })),
+];
+const accessDoorAt = (s: number): P => pt(X(s), Y(midChordC(Math.abs(s), ACCESS_DOOR_CHORD)));
+/** Varilla en el centro de la tapa de inspección más cercana a `s` (foto "Measuring Sticks" del video: sale de la tapa misma). */
+function stickAtDoor(s: number): P {
+  const door = ACCESS_DOOR_STATIONS.reduce((best, d) => (Math.abs(d.s - Math.abs(s)) < Math.abs(best.s - Math.abs(s)) ? d : best));
+  return accessDoorAt(Math.sign(s) * door.s);
+}
+
 /**
  * Fuel measuring sticks (FCOM 12.10.8, JCT-0151 28-43): six per main tank
  * (No. 3 to 8, inboard to outboard) and four in the center tank (No. 1 and 2
- * on each side), in lower skin access panels. Spanwise stations estimated.
+ * on each side), each one mounted in the middle of a lower skin access door
+ * (the "FUEL STICK n" placard is next to it). Spanwise stations estimated;
+ * No. 1 is under the fuselage.
  */
 const MEASURING_STICKS: { name: string; at: P }[] = [
-  ...[1.6, 3.4].flatMap((s, i) => [
-    { name: `center tank, left No. ${i + 1}`, at: pt(X(-s), Y(midChordC(s, 0.35))) },
-    { name: `center tank, right No. ${i + 1}`, at: pt(X(s), Y(midChordC(s, 0.35))) },
-  ]),
+  { name: "center tank, left No. 1", at: pt(X(-1.6), Y(midChordC(1.6, 0.35))) },
+  { name: "center tank, right No. 1", at: pt(X(1.6), Y(midChordC(1.6, 0.35))) },
+  { name: "center tank, left No. 2", at: stickAtDoor(-3.4) },
+  { name: "center tank, right No. 2", at: stickAtDoor(3.4) },
   ...Array.from({ length: 6 }, (_, i) => 7.0 + i * 1.25).flatMap((s, i) => [
-    { name: `main tank No. 1, No. ${i + 3}`, at: pt(X(-s), Y(midChordC(s, 0.25))) },
-    { name: `main tank No. 2, No. ${i + 3}`, at: pt(X(s), Y(midChordC(s, 0.25))) },
+    { name: `main tank No. 1, No. ${i + 3}`, at: stickAtDoor(-s) },
+    { name: `main tank No. 2, No. ${i + 3}`, at: stickAtDoor(s) },
   ]),
 ];
 /**
@@ -544,9 +593,11 @@ export const FUEL = "#e879f9";
 export const REFUEL = "#60a5fa";
 export const VENT = "#2dd4bf";
 const SCAVENGE = "#fb923c";
-export const NEA = "#4ade80";
+/** NEA (aire enriquecido en nitrógeno): violeta, para no confundirse con el lima de la transferencia del TP5. */
+export const NEA = "#a78bfa";
 export const IDLE = "var(--color-sim-line-inactive)";
-export const FAILED = "#71717a";
+/** Falla: el mismo rojo que el resto de las indicaciones de falla del simulador. */
+export const FAILED = RED;
 
 export const FEED_TEXT: Record<FeedKind, string> = {
   pressure: "CON PRESIÓN DE BOMBAS",
@@ -747,19 +798,20 @@ export function FlapperGlyph() {
 
 /** Fueling valve: solenoid operated (override plunger), bow tie with an S. */
 export function SolenoidValveGlyph({ open }: { open: boolean }) {
-  const color = open ? REFUEL : "#ffffff";
+  // Contorno siempre blanco; abierta se rellena con el color de la carga
   return (
     <g transform="scale(0.32)">
       <path
         d="M -2.2 -1.7 L 0 0 L -2.2 1.7 Z M 2.2 -1.7 L 0 0 L 2.2 1.7 Z"
-        className="fill-sim-surface"
-        stroke={color}
+        className={open ? undefined : "fill-sim-surface"}
+        fill={open ? REFUEL : undefined}
+        stroke="#ffffff"
         strokeWidth="0.5"
         strokeLinejoin="round"
       />
-      <line x1="0" y1="0" x2="0" y2="-2.3" stroke={color} strokeWidth="0.4" />
-      <circle cy="-3.4" r="1.1" className="fill-sim-surface" stroke={color} strokeWidth="0.45" />
-      <text y="-2.8" fontSize="1.6" fontWeight="bold" fill={color} textAnchor="middle">
+      <line x1="0" y1="0" x2="0" y2="-2.3" stroke="#ffffff" strokeWidth="0.4" />
+      <circle cy="-3.4" r="1.1" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.45" />
+      <text y="-2.8" fontSize="1.6" fontWeight="bold" fill={open ? REFUEL : "#ffffff"} textAnchor="middle">
         S
       </text>
     </g>
@@ -794,7 +846,25 @@ export function FilterGlyph({ clogged }: { clogged: boolean }) {
 }
 
 export function TankPort({ at, color }: { at: P; color: string }) {
-  return <circle cx={at[0]} cy={at[1]} r="0.42" className="fill-sim-surface" stroke={color} strokeWidth="0.2" />;
+  // Contorno blanco como el resto de los símbolos; el color de la línea va en el punto
+  return (
+    <g>
+      <circle cx={at[0]} cy={at[1]} r="0.42" className="fill-sim-surface stroke-white" strokeWidth="0.16" />
+      <circle cx={at[0]} cy={at[1]} r="0.18" fill={color} />
+    </g>
+  );
+}
+
+/** Toma NACA del venteo vista en planta: contorno blanco y el color del venteo adentro. */
+export function VentScoopGlyph() {
+  return (
+    <g className="pointer-events-none">
+      {/* Su tapa redonda en el intradós, de fondo como las tapas de inspección */}
+      <circle r="1.7" fill="none" stroke="#a1a1aa" strokeOpacity="0.3" strokeWidth="0.12" />
+      <path d="M -0.9 0 L 0 -0.9 L 0.9 0 L 0.45 0.8 L -0.45 0.8 Z" className="fill-sim-surface stroke-white" strokeWidth="0.18" strokeLinejoin="round" />
+      <path d="M -0.45 0.05 L 0 -0.42 L 0.45 0.05 L 0.22 0.42 L -0.22 0.42 Z" fill={VENT} />
+    </g>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -884,7 +954,7 @@ function TankValves() {
             </g>
             <g transform={`translate(${fx} ${fy})`}>
               <title>{`Fuel vent float valve · rib 22 · tanque ${side === "left" ? "1" : "2"} ↔ surge tank: iguala la presión en crucero y descenso, cuando el extremo exterior es el punto alto (JCT-0151 28-13)`}</title>
-              <circle r="0.7" className="fill-sim-surface" stroke={VENT} strokeWidth="0.2" />
+              <circle r="0.7" className="fill-sim-surface stroke-white" strokeWidth="0.2" />
               <circle cy="0.15" r="0.28" fill={VENT} />
             </g>
             <g>
@@ -912,7 +982,7 @@ function TankLabel({ tank }: { tank: TankId }) {
       )}
     >
       <title>{`${sign > 0 ? "Cargar" : "Quitar"} ${step} kg (atajo del simulador, como inyectar una falla)`}</title>
-      <circle r="0.95" className="fill-sim-surface stroke-zinc-400 transition-colors group-hover:stroke-white" strokeWidth="0.2" />
+      <circle r="0.95" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.2" />
       <path d={sign > 0 ? "M -0.5 0 H 0.5 M 0 -0.5 V 0.5" : "M -0.5 0 H 0.5"} className="stroke-zinc-200" strokeWidth="0.2" />
     </g>
   );
@@ -1081,11 +1151,12 @@ function ManifoldLines() {
               <title>{`Engine bypass valve · tanque ${side === "left" ? "1" : "2"} (alimentación por succión cuando no hay presión de bombas)`}</title>
               <CheckValveGlyph x={s(LEFT.bypassCheck)[0]} y={LEFT.bypassCheck[1]} angle={-90} />
             </g>
-            {(side === "left" ? (["fwd1", "aft1", "ctrL"] as const) : (["fwd2", "aft2", "ctrR"] as const)).map((pump) => {
+            {/* La FWD lleva la check valve integrada en la carcasa (sin símbolo aparte) */}
+            {(side === "left" ? (["aft1", "ctrL"] as const) : (["aft2", "ctrR"] as const)).map((pump) => {
               const at = PUMP_AT[pump];
               const outlet = PUMP_OUTLET[pump];
               const span = outlet[1] - at[1];
-              // Halfway along the discharge, clear of the pump body on short runs
+              // Centrales: entre la bomba y el crossfeed; AFT: a mitad de la descarga
               const y = PUMPS[pump].tank === "center" ? at[1] - 3.4 : (at[1] + outlet[1]) / 2;
               return <CheckValveGlyph key={pump} x={at[0]} y={y} angle={span < 0 ? -90 : 90} />;
             })}
@@ -1122,7 +1193,7 @@ function PumpControl({ pump }: { pump: PumpId }) {
         dispatch({ type: "setPumpFailed", pump, failed: !failed }),
       )}
     >
-      <title>{`Bomba de combustible ${PUMPS[pump].label} · ${isCenter ? "tanque central, larguero trasero (pared del hueco del tren)" : `tanque ${PUMPS[pump].tank === "tank1" ? "1" : "2"}, larguero ${pump.startsWith("fwd") ? "delantero" : "trasero"}`}
+      <title>{`Bomba de combustible ${PUMPS[pump].label} · ${isCenter ? "tanque central, larguero trasero (pared del hueco del tren)" : `tanque ${PUMPS[pump].tank === "tank1" ? "1" : "2"}, montada en el larguero ${pump.startsWith("fwd") ? "delantero (se ve detrás de los Krueger flaps; check valve integrada en la salida)" : "trasero (se ve desde el hueco del tren)"}`}
 CA, centrífuga${isCenter ? ", mayor presión que las de los tanques principales" : ""}
 Estado: ${status}${lowPressureLit ? " · luz LOW PRESSURE encendida" : ""}
 (Clic para ${failed ? "reparar" : "simular la falla de la bomba"})`}</title>
@@ -1570,9 +1641,11 @@ Se cierra sola con el tanque lleno (float switch)`}</title>
           </g>
         );
       })}
-      <rect x={DIFFUSER[0] - 0.55} y={DIFFUSER[1] - 0.7} width="1.1" height="1.4" className="fill-sim-surface" stroke={REFUEL} strokeWidth="0.2">
+      <g>
         <title>Difusor de la línea de carga del tanque 2 (iguala el llenado con el tanque 1)</title>
-      </rect>
+        <rect x={DIFFUSER[0] - 0.55} y={DIFFUSER[1] - 0.7} width="1.1" height="1.4" className="fill-sim-surface stroke-white" strokeWidth="0.2" />
+        <rect x={DIFFUSER[0] - 0.2} y={DIFFUSER[1] - 0.4} width="0.4" height="0.8" fill={REFUEL} className="pointer-events-none" />
+      </g>
 
       {/* Manual defueling valve: right manifold ↔ refuel gallery */}
       <FuelLine
@@ -1612,9 +1685,11 @@ Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarl
       </g>
 
       {/* Receptacle and the panel door (opens the P15 panel) */}
-      <circle cx={RECEPTACLE[0]} cy={RECEPTACLE[1]} r="0.75" fill={truck ? REFUEL : "#a1a1aa"} className="stroke-sim-bg" strokeWidth="0.2">
+      <g>
         <title>{`Fueling receptacle (carga a presión por un solo punto) · ${truck ? "manguera del camión CONECTADA" : "sin manguera (conectala con FUEL TRUCK)"}`}</title>
-      </circle>
+        <circle cx={RECEPTACLE[0]} cy={RECEPTACLE[1]} r="0.75" className="fill-sim-surface stroke-white" strokeWidth="0.2" />
+        <circle cx={RECEPTACLE[0]} cy={RECEPTACLE[1]} r="0.4" fill={truck ? REFUEL : "#a1a1aa"} />
+      </g>
       <g
         transform={`translate(${FUELING_PANEL_AT[0]} ${FUELING_PANEL_AT[1]})`}
         data-sensor-id="fueling-panel"
@@ -1653,7 +1728,7 @@ function Vents() {
             <TankPort at={mainVentRoute(side)[0]} color={VENT} />
             <TankPort at={mainVentRoute(side)[mainVentRoute(side).length - 1]} color={VENT} />
             <g transform={`translate(${sx} ${sy})`}>
-              <path d="M -0.9 0 L 0 -0.9 L 0.9 0 L 0.45 0.8 L -0.45 0.8 Z" fill={VENT} fillOpacity="0.2" stroke={VENT} strokeWidth="0.2" strokeLinejoin="round" />
+              <VentScoopGlyph />
             </g>
           </g>
         );
@@ -1776,8 +1851,7 @@ function NgsBox({ x, width, label, color, children }: { x: number; width: number
         width={width}
         height={NGS_BOX_HEIGHT}
         rx="0.35"
-        className="fill-sim-surface transition-colors group-hover:stroke-white"
-        stroke={color}
+        className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent"
         strokeWidth="0.22"
       />
       <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize="0.85" fontWeight="bold" fill={color} className="pointer-events-none font-sim-sans">
@@ -1917,7 +1991,8 @@ function NgsModule() {
       </g>
       <g transform={`translate(${ventX} ${ventY})`}>
         <title>Tobera eyectora del NEA en el tubo de venteo izquierdo del tanque central: lo rocía en el tanque</title>
-        <polygon points="0.5,-0.55 0.5,0.55 -0.2,0" fill={operating ? NEA : IDLE} />
+        <polygon points="0.6,-0.7 0.6,0.7 -0.35,0" className="fill-sim-surface stroke-white" strokeWidth="0.14" strokeLinejoin="round" />
+        <polygon points="0.42,-0.36 0.42,0.36 -0.08,0" fill={operating ? NEA : IDLE} />
       </g>
       <NgsChain
         operating={operating}
@@ -1984,6 +2059,42 @@ Estado: ${active ? "FUNCIONANDO" : "detenido (sin bombas)"}`}</title>
   );
 }
 
+/** Pendiente media de la cuerda del ala (larguero delantero 0,501 y trasero 0,382 m/m): orienta las tapas con la envergadura. */
+const WING_PANEL_ANGLE = (Math.atan(0.44) * 180) / Math.PI;
+/**
+ * Tapas de inspección del intradós, las mismas en los dos aviones (son de la
+ * estructura): sólo de fondo, como parte del contorno del avión.
+ */
+export function AccessDoors() {
+  return (
+    <g fill="none" stroke="#a1a1aa" strokeOpacity="0.3" strokeWidth="0.12">
+      {ACCESS_DOOR_STATIONS.flatMap(({ s, impactResistant }) =>
+        ([-1, 1] as const).map((sign) => {
+          const [x, y] = accessDoorAt(sign * s);
+          return (
+            <ellipse
+              key={`${sign}-${s}`}
+              cx={x}
+              cy={y}
+              rx={ACCESS_DOOR_HALF.rx}
+              ry={ACCESS_DOOR_HALF.ry}
+              transform={`rotate(${r2(sign * WING_PANEL_ANGLE)} ${x} ${y})`}
+              strokeOpacity={impactResistant ? 0.45 : undefined}
+              strokeWidth={impactResistant ? 0.2 : undefined}
+              className={impactResistant ? undefined : "pointer-events-none"}
+              fill={impactResistant ? "transparent" : undefined}
+            >
+              {impactResistant && (
+                <title>Tapa de inspección resistente a impactos (impact resistant door) · sobre el tren principal: protege el tanque de objetos que levantan las ruedas o de una cubierta que revienta</title>
+              )}
+            </ellipse>
+          );
+        }),
+      )}
+    </g>
+  );
+}
+
 /** Sump drains, measuring sticks and FQIS tank units: static equipment with its tooltip. */
 function TankEquipment() {
   return (
@@ -1992,15 +2103,16 @@ function TankEquipment() {
         <g key={name} transform={`translate(${at[0]} ${at[1]})`}>
           <title>{`Sump drain valve · ${name} (JCT-0151 28-11): purga de agua y sedimentos desde el intradós`}</title>
           <circle r="0.9" fill="transparent" />
-          <path d="M -0.45 -0.3 H 0.45 L 0 0.45 Z" fill="#f87171" />
+          <circle r="0.6" className="fill-sim-surface stroke-white" strokeWidth="0.14" />
+          <path d="M -0.3 -0.18 H 0.3 L 0 0.3 Z" fill="#e4e4e7" />
         </g>
       ))}
       {MEASURING_STICKS.map(({ name, at }) => (
         <g key={name} transform={`translate(${at[0]} ${at[1]})`}>
           <title>{`Fuel measuring stick · ${name} (FCOM 12.10.8): varilla magnética en una tapa del intradós; posición a lo largo del ala estimada`}</title>
           <circle r="0.8" fill="transparent" />
-          <circle r="0.35" className="fill-none stroke-zinc-400" strokeWidth="0.14" />
-          <path d="M 0 -0.35 V 0.35" className="stroke-zinc-400" strokeWidth="0.14" />
+          <circle r="0.45" className="fill-sim-surface stroke-white" strokeWidth="0.14" />
+          <path d="M 0 -0.3 V 0.3" className="stroke-zinc-300" strokeWidth="0.12" />
         </g>
       ))}
       {FQIS_UNITS.map(([x, y], i) => (
@@ -2022,7 +2134,8 @@ function TankEquipment() {
 }
 
 /** Color de las líneas hidráulicas que entran a los intercambiadores. */
-const HYDRAULIC = "#94a3b8";
+/** Sistema hidráulico (externo al combustible): amarillo, distinto del gris de las líneas inactivas. */
+const HYDRAULIC = "#fde047";
 
 /**
  * Intercambiador de calor combustible-hidráulico en el fondo de un tanque
@@ -2036,21 +2149,20 @@ export function HydraulicHeatExchanger({ side, tankName }: { side: FeedSide; tan
   const spar = rearSparY(HYD_HX_S);
   return (
     <g>
-      {[-0.7, 0.7].map((dx) => (
-        <path key={dx} d={`M ${r2(x + dx)} ${r2(y + 0.9)} V ${r2(spar + 0.2)}`} stroke={HYDRAULIC} strokeWidth="0.22" strokeDasharray="0.6 0.35" className="pointer-events-none" />
+      {[-0.45, 0.45].map((dx) => (
+        <path key={dx} d={`M ${r2(x + dx)} ${r2(y + 0.65)} V ${r2(spar + 0.2)}`} stroke={HYDRAULIC} strokeWidth="0.22" strokeDasharray="0.6 0.35" className="pointer-events-none" />
       ))}
       <g transform={`translate(${x} ${y})`}>
         <title>{`Intercambiador de calor hidráulico · sistema ${system}, en el fondo del ${tankName} (FCOM 13.20.3)
 El fluido de las bombas hidráulicas se enfría con el combustible y lo calienta
 En tierra hacen falta 760 kg en el ${tankName} para operar la bomba eléctrica (EMDP) del sistema ${system}: ~30 cm de combustible sobre el intercambiador. En vuelo no hay restricción
 Estación a lo largo del ala estimada`}</title>
-        <rect x="-1.6" y="-0.9" width="3.2" height="1.8" rx="0.3" className="fill-sim-surface" stroke={HYDRAULIC} strokeWidth="0.2" />
-        {/* Serpentín del intercambiador */}
-        <path d="M -1.2 0 L -0.8 -0.5 L -0.4 0.5 L 0 -0.5 L 0.4 0.5 L 0.8 -0.5 L 1.2 0" fill="none" stroke={HYDRAULIC} strokeWidth="0.16" strokeLinejoin="round" />
+        {/* Rótulo adentro de la caja: en la raíz del tanque no hay lugar para uno aparte */}
+        <rect x="-1.45" y="-0.65" width="2.9" height="1.3" rx="0.3" className="fill-sim-surface stroke-white" strokeWidth="0.18" />
+        <text y="0.05" textAnchor="middle" dominantBaseline="middle" fontSize="0.68" fontWeight="bold" fill={HYDRAULIC} className="pointer-events-none font-sim-sans">
+          {`HYD ${system}`}
+        </text>
       </g>
-      <TinyLabel x={x} y={y - 1.6} className="fill-slate-400">
-        {`HYD ${system}`}
-      </TinyLabel>
     </g>
   );
 }
@@ -2066,9 +2178,14 @@ export function VentReliefValve({ at, side }: { at: P; side: FeedSide }) {
       <title>{`Pressure relief valve del surge tank ${side === "left" ? "izquierdo" : "derecho"}: en su propia tapa del intradós, hacia adentro de la toma NACA
 Protege el tanque si se tapa el flame arrestor del venteo; una vez que abre queda abierta hasta que la reponen en tierra
 (Si el avión tiene esta válvula, tiene flame arrestor)`}</title>
+      {/* Su tapa ovalada doble, de fondo, con el eje mayor sobre la envergadura */}
+      <g transform={`rotate(${r2((side === "left" ? -1 : 1) * WING_PANEL_ANGLE)})`} fill="none" stroke="#a1a1aa" strokeOpacity="0.3" strokeWidth="0.12" className="pointer-events-none">
+        <ellipse rx="2.4" ry="1.15" />
+        <ellipse rx="1.75" ry="0.72" />
+      </g>
       <circle r="1" fill="transparent" />
-      <ellipse rx="0.85" ry="0.6" className="fill-sim-surface" stroke={VENT} strokeWidth="0.16" />
-      <circle r="0.3" fill="#f87171" />
+      <ellipse rx="0.85" ry="0.6" className="fill-sim-surface stroke-white" strokeWidth="0.16" />
+      <circle r="0.3" fill={VENT} />
     </g>
   );
 }
@@ -2107,14 +2224,15 @@ Con las varillas de medición: corrige la lectura por la actitud del avión en t
       <g transform={`translate(${BONDING_POINT[0]} ${BONDING_POINT[1]})`}>
         <title>Punto de puesta a tierra (earth bonding point) · dentro del hueco del tren derecho, junto a la rueda: el camión se conecta acá antes de acoplar la manguera, para que no salte una chispa entre la boquilla y el receptáculo</title>
         <circle r="1.1" fill="transparent" />
-        <path d="M 0 -0.8 V 0 M -0.7 0 H 0.7 M -0.45 0.3 H 0.45 M -0.2 0.6 H 0.2" fill="none" stroke="#a3e635" strokeWidth="0.16" strokeLinecap="round" />
+        <circle r="0.85" className="fill-sim-surface stroke-white" strokeWidth="0.16" />
+        <path d="M 0 -0.5 V -0.05 M -0.45 -0.05 H 0.45 M -0.28 0.17 H 0.28 M -0.12 0.39 H 0.12" fill="none" stroke="#e4e4e7" strokeWidth="0.12" strokeLinecap="round" />
       </g>
       <g>
         <title>APU shroud drain and hydraulic reservoir vent: mástil detrás del hueco del tren. Por acá sale cualquier pérdida de la línea del APU que junta su camisa; si gotea combustible, hay que reportarlo</title>
         <path d={`M ${apuLineX} ${DRAIN_MAST_Y} H ${r2(mastX - 0.4)}`} stroke={IDLE} strokeWidth="0.18" strokeDasharray="0.4 0.3" />
         <path
           d={`M ${mastX} ${r2(DRAIN_MAST_Y - 1.2)} C ${r2(mastX + 0.55)} ${r2(DRAIN_MAST_Y - 0.6)} ${r2(mastX + 0.45)} ${r2(DRAIN_MAST_Y + 0.7)} ${mastX} ${r2(DRAIN_MAST_Y + 1.3)} C ${r2(mastX - 0.45)} ${r2(DRAIN_MAST_Y + 0.7)} ${r2(mastX - 0.55)} ${r2(DRAIN_MAST_Y - 0.6)} ${mastX} ${r2(DRAIN_MAST_Y - 1.2)} Z`}
-          className="fill-zinc-500/40 stroke-zinc-300"
+          className="fill-sim-surface stroke-white"
           strokeWidth="0.15"
         />
         <circle cx={mastX} cy={DRAIN_MAST_Y} r="1.5" fill="transparent" />
@@ -2150,6 +2268,7 @@ export function FuelSystemLayer({
 }) {
   return (
     <g data-layer="fuel" className="select-none" aria-label="Sistema de combustible">
+      <AccessDoors />
       <FuelCasingLayer>
         <TankValves />
         <TankEquipment />
