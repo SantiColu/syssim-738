@@ -1734,6 +1734,175 @@ function gallerySegmentFlows(indications: FuelIndications, truck: boolean): numb
   return flows;
 }
 
+// ---------------------------------------------------------------------------
+// Fuel truck (refueler) parked ahead of the right wing leading edge, hose on
+// the receptacle. Visual only. Rigid ~5000 gal airport refueler in plan view
+// (conventional cab, elliptical tank with walkway and manholes, hose reel
+// cabinet and lift deck at the rear), about 10.4 × 2.5 m, drawn to scale in
+// the aircraft's own style: surface fill, muted outline, faint panel lines.
+
+/**
+ * Truck pose: rear end center (s, c in m) and heading (deg, clockwise from
+ * the aircraft's nose direction). Parked at an angle ahead of the leading
+ * edge, nose out and forward so it can drive away without backing up; the
+ * rear corners stay ~2 m ahead of the leading edge.
+ */
+const TRUCK_REAR: P = [10.2, 17.6];
+const TRUCK_HEADING = 30;
+/** Truck frame: x across (+ = right side), y aft from the front bumper (m). */
+const TRUCK_LENGTH = 10.43;
+/** Hose exit: roller guide on the left side of the reel cabinet, truck frame (m). */
+const TRUCK_HOSE_EXIT: P = [-1.4, 9.4];
+
+/** Truck frame (m) → plan (s, c in m). */
+function truckToPlan([x, y]: P): P {
+  const a = (TRUCK_HEADING * Math.PI) / 180;
+  const dy = y - TRUCK_LENGTH;
+  return [TRUCK_REAR[0] + x * Math.cos(a) - dy * Math.sin(a), TRUCK_REAR[1] + x * Math.sin(a) + dy * Math.cos(a)];
+}
+
+/**
+ * Hose: cubic Bézier (s, c in m) from the reel guide to the receptacle,
+ * sampled for FuelLine. It leaves the guide square to the truck's side, lies
+ * slack on the ramp and sweeps aft, coming up into the receptacle from
+ * outboard, as the 2.5 in hose does once pulled off the reel.
+ */
+const TRUCK_HOSE: P[] = (() => {
+  const p0 = truckToPlan(TRUCK_HOSE_EXIT);
+  const p1 = truckToPlan([TRUCK_HOSE_EXIT[0] - 1.1, TRUCK_HOSE_EXIT[1]]);
+  const p3: P = [RECEPTACLE_S, (RECEPTACLE[1] - Y(0)) / U];
+  const p2: P = [p3[0] + 1.1, p3[1] - 1.3];
+  return Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24;
+    const u = 1 - t;
+    const w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    const s = w[0] * p0[0] + w[1] * p1[0] + w[2] * p2[0] + w[3] * p3[0];
+    const c = w[0] * p0[1] + w[1] * p1[1] + w[2] * p2[1] + w[3] * p3[1];
+    return pt(X(s), Y(c));
+  });
+})();
+/**
+ * Right wing leading edge in the plan view (px), from root to tip, the same
+ * segment as the aircraft outline (#boeing-737-800-outline).
+ */
+const RIGHT_LE: [P, P] = [
+  [456.1, 258.3],
+  [604.9, 338.2],
+];
+/** Hose split at the leading edge: in the open, and hidden under the wing. */
+const [TRUCK_HOSE_OPEN, TRUCK_HOSE_HIDDEN] = (() => {
+  const [[x0, y0], [x1, y1]] = RIGHT_LE;
+  // > 0 aft of the leading edge (under the wing)
+  const side = ([x, y]: P) => (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0);
+  const i = TRUCK_HOSE.findIndex((q) => side(q) > 0);
+  if (i <= 0) return [TRUCK_HOSE, [] as P[]];
+  const a = TRUCK_HOSE[i - 1];
+  const b = TRUCK_HOSE[i];
+  const t = side(a) / (side(a) - side(b));
+  const cut = pt(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]));
+  return [[...TRUCK_HOSE.slice(0, i), cut], [cut, ...TRUCK_HOSE.slice(i)]];
+})();
+/** Underwing nozzle on the receptacle, aligned with the hose's last stretch (deg). */
+const TRUCK_NOZZLE_ANGLE = (() => {
+  const [a, b] = TRUCK_HOSE.slice(-3);
+  return r2((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI);
+})();
+
+/** Leading edge piece redrawn over the hose crossing (±1 m along the edge). */
+const LE_OVER_HOSE: P[] = (() => {
+  const [[x0, y0], [x1, y1]] = RIGHT_LE;
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const [ux, uy] = [((x1 - x0) / len) * U, ((y1 - y0) / len) * U];
+  const [cx, cy] = TRUCK_HOSE_HIDDEN[0] ?? RECEPTACLE;
+  return [pt(cx - ux, cy - uy), pt(cx + ux, cy + uy)];
+})();
+
+/** Px of the plan view expressed in truck metres, so strokes match the aircraft drawing. */
+const px = (n: number) => n / U;
+
+export function FuelTruck({ flow }: { flow: "in" | "out" | "none" }) {
+  const detail = { fill: "none", stroke: "#424b46", strokeWidth: px(0.6), strokeOpacity: 0.9 } as const;
+  const body = { className: "fill-sim-surface stroke-sim-text-muted", strokeWidth: px(0.8), strokeLinejoin: "round" } as const;
+  return (
+    <g data-fuel-zone="fuel-truck">
+      {/* Manguera: el tramo bajo el ala va atenuado, como visto a través del ala (sin
+          punteado: en estas capas el trazo punteado es alimentación por succión) */}
+      {(flow === "out" ? [TRUCK_HOSE_HIDDEN, TRUCK_HOSE_OPEN] : [TRUCK_HOSE_OPEN, TRUCK_HOSE_HIDDEN]).map((run, i) => {
+        const hidden = run === TRUCK_HOSE_HIDDEN;
+        if (run.length < 2) return null;
+        return (
+          <g key={i} opacity={hidden ? 0.4 : 1}>
+            <FuelLine
+              points={flow === "out" ? [...run].reverse() : run}
+              color={REFUEL}
+              state="active"
+              flowing={flow !== "none"}
+              tier="major"
+              title={`Manguera del camión al receptáculo${hidden ? " (pasa por debajo del ala)" : ""}${
+                flow === "in" ? " · CARGANDO" : flow === "out" ? " · DESCARGANDO AL CAMIÓN" : ""
+              }`}
+            />
+          </g>
+        );
+      })}
+      {/* El borde de ataque pasa por encima de la manguera donde la cruza */}
+      {TRUCK_HOSE_HIDDEN.length > 0 && (
+        <path
+          d={toPath(LE_OVER_HOSE)}
+          className="pointer-events-none fill-none stroke-sim-text-muted"
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+      )}
+      {/* Pico de carga bajo ala (underwing nozzle) acoplado al receptáculo, con sus manijas */}
+      <g
+        transform={`translate(${RECEPTACLE[0]} ${RECEPTACLE[1]}) rotate(${TRUCK_NOZZLE_ANGLE}) scale(${U})`}
+        className="pointer-events-none"
+        opacity={0.4}
+      >
+        <rect x={-0.42} y={-0.11} width={0.36} height={0.22} rx={0.05} className="fill-sim-surface stroke-sim-text-muted" strokeWidth={px(0.8)} />
+        <path d="M -0.3 -0.11 V -0.24 M -0.3 0.11 V 0.24" className="stroke-sim-text-muted" strokeWidth={px(0.8)} strokeLinecap="round" />
+      </g>
+      <g
+        transform={`translate(${X(TRUCK_REAR[0])} ${Y(TRUCK_REAR[1])}) rotate(${TRUCK_HEADING}) scale(${U}) translate(0 ${-TRUCK_LENGTH})`}
+        strokeLinecap="round"
+      >
+        <title>{`Camión de combustible (refueler) conectado a la estación de carga del ala derecha${
+          flow === "in" ? " · cargando" : flow === "out" ? " · recibiendo el defueling" : " · sin caudal"
+        }`}</title>
+        {/* Espejos retrovisores */}
+        <rect x={-1.45} y={2.15} width={0.22} height={0.32} rx={0.05} {...body} />
+        <rect x={1.23} y={2.15} width={0.22} height={0.32} rx={0.05} {...body} />
+        {/* Paragolpes y capot */}
+        <rect x={-1.2} y={0} width={2.4} height={0.28} rx={0.1} {...body} />
+        <path d="M -1 0.28 L -1.08 2.05 L 1.08 2.05 L 1 0.28 Z" {...body} />
+        <path d="M 0 0.45 V 1.9 M -0.7 0.5 V 1.9 M 0.7 0.5 V 1.9" {...detail} />
+        {/* Cabina: techo, parabrisas y baliza */}
+        <rect x={-1.22} y={2.0} width={2.44} height={1.9} rx={0.22} {...body} />
+        <path d="M -1.1 2.45 Q 0 2.3 1.1 2.45 M -1.22 3.6 H 1.22" {...detail} />
+        <circle cx={0} cy={3.0} r={0.16} {...detail} />
+        {/* Chasis visible entre cabina y tanque */}
+        <path d="M -0.55 3.9 V 4.25 M 0.55 3.9 V 4.25" stroke="#71717a" strokeWidth={px(1)} />
+        {/* Tanque: pasarela con baranda y tapas de inspección */}
+        <rect x={-1.2} y={4.2} width={2.4} height={4.45} rx={0.55} {...body} />
+        <path d="M -1.2 4.75 H 1.2 M -1.2 8.1 H 1.2" {...detail} />
+        <rect x={-0.4} y={4.55} width={0.8} height={3.75} rx={0.08} {...detail} />
+        {[5.2, 6.43, 7.66].map((y) => (
+          <circle key={y} cx={0} cy={y} r={0.27} {...detail} />
+        ))}
+        {/* Gabinete de la bomba y el carrete de manguera, con la plataforma elevadora atrás */}
+        <rect x={-1.25} y={8.7} width={2.5} height={1.35} rx={0.12} {...body} />
+        <rect x={-0.95} y={9.05} width={1.9} height={0.7} rx={0.1} {...detail} />
+        <path d="M -0.95 9.4 H 0.95 M -0.6 9.05 V 9.75 M 0 9.05 V 9.75 M 0.6 9.05 V 9.75" {...detail} />
+        {/* Guía de rodillos por donde sale la manguera */}
+        <rect x={-1.4} y={9.22} width={0.17} height={0.36} rx={0.04} {...body} />
+        <rect x={-1.1} y={10.05} width={2.2} height={0.38} rx={0.06} {...body} />
+        <path d="M -0.9 10.24 H 0.9" {...detail} strokeDasharray="0.12 0.12" />
+      </g>
+    </g>
+  );
+}
+
 function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
   const { state, indications, dispatch } = useFuel();
   const { fueling } = indications;
@@ -1853,6 +2022,7 @@ Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarl
       </g>
 
       {/* Receptacle and the panel door (opens the P15 panel) */}
+      {truck && <FuelTruck flow={defueling ? "out" : flows.some((flow) => flow !== 0) ? "in" : "none"} />}
       <g>
         <title>{`Fueling receptacle (carga a presión por un solo punto) · ${truck ? "manguera del camión CONECTADA" : "sin manguera (conectala con FUEL TRUCK)"}`}</title>
         <circle cx={RECEPTACLE[0]} cy={RECEPTACLE[1]} r="0.75" className="fill-sim-surface stroke-white" strokeWidth="0.2" />

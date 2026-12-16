@@ -56,6 +56,7 @@ import {
   FuelCasingLayer,
   FUEL,
   FuelLine,
+  FuelTruck,
   HydraulicHeatExchanger,
   IDLE,
   FLAPPER_SCALE,
@@ -989,6 +990,7 @@ Estado: ${defuelOpen ? "ABIERTA" : "CERRADA"} (clic para ${defuelOpen ? "cerrarl
         />
       </g>
 
+      {truck && <FuelTruck flow={fueling.defuelingToTruck ? "out" : receptacleFlow ? "in" : "none"} />}
       <g>
         <title>{`Receptáculo de carga a presión por un solo punto, intradós del ala derecha (TP5 2.5, componente 11) · ${
           truck ? "manguera del camión CONECTADA" : "sin manguera (conectala con FUEL TRUCK)"
