@@ -185,7 +185,7 @@ function FlightProfileChart() {
 function StatusChip({ children, on }: { children: React.ReactNode; on: boolean }) {
   return (
     <span
-      className={`border px-1.5 py-0.5 text-[7px] tracking-[0.12em] ${
+      className={`border px-1.5 py-0.5 text-[8px] tracking-[0.12em] ${
         on ? "border-sim-cyan/50 text-sim-cyan" : "border-sim-border text-sim-text-muted"
       }`}
     >
@@ -194,82 +194,37 @@ function StatusChip({ children, on }: { children: React.ReactNode; on: boolean }
   );
 }
 
-/** Flight phase selector with the flight profile, in a drawer sliding in from the left. */
-export function FlightProfileDrawer() {
-  const [open, setOpen] = useState(false);
+/** Selector de fase de vuelo con el perfil: una sección del panel de estado del avión. */
+export function FlightPhaseSection() {
   const { info, step } = useFlightPhase();
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
-
   return (
-    <div
-      className={`absolute top-10 left-0 z-50 flex items-start transition-transform duration-300 ease-out ${
-        open ? "translate-x-0" : "-translate-x-[calc(100%-1.5rem)]"
-      }`}
-    >
-      <section
-        id="flight-profile-drawer"
-        aria-label="Fase de vuelo"
-        inert={!open}
-        className="w-[min(46rem,calc(100vw-2.5rem))] border border-l-0 border-sim-border bg-sim-surface p-3 shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
-      >
-        <div className="mb-2 flex flex-wrap items-center gap-3">
-          <span className="text-[8px] tracking-[0.14em] text-sim-text-secondary">FLIGHT PHASE</span>
-          <div className="flex items-center border border-sim-border">
-            <button
-              type="button"
-              onClick={() => step(-1)}
-              aria-label="Fase anterior"
-              className="h-6 w-6 cursor-pointer text-sim-text-muted hover:bg-sim-bg hover:text-sim-text-strong"
-            >
-              ◀
-            </button>
-            <strong className="min-w-20 border-x border-sim-border text-center text-[10px] tracking-[0.12em] text-sim-text-strong">
-              {info.label}
-            </strong>
-            <button
-              type="button"
-              onClick={() => step(1)}
-              aria-label="Fase siguiente"
-              className="h-6 w-6 cursor-pointer text-sim-text-muted hover:bg-sim-bg hover:text-sim-text-strong"
-            >
-              ▶
-            </button>
-          </div>
-          <StatusChip on={!info.onGround}>{info.onGround ? "GND" : "AIR"}</StatusChip>
-          <StatusChip on={info.flapsExtended}>FLAPS {info.flapsExtended ? "EXT" : "UP"}</StatusChip>
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="flex items-center border border-sim-border">
           <button
             type="button"
-            onClick={() => setOpen(false)}
-            aria-label="Cerrar fase de vuelo"
-            className="ml-auto h-6 w-6 cursor-pointer text-sim-text-muted hover:text-sim-text-strong"
+            onClick={() => step(-1)}
+            aria-label="Fase anterior"
+            className="h-6 w-6 cursor-pointer text-sim-text-muted hover:bg-sim-bg hover:text-sim-text-strong"
           >
-            ✕
+            ◀
+          </button>
+          <strong className="min-w-20 border-x border-sim-border px-1 text-center text-[10px] tracking-[0.12em] text-sim-text-strong">
+            {info.label}
+          </strong>
+          <button
+            type="button"
+            onClick={() => step(1)}
+            aria-label="Fase siguiente"
+            className="h-6 w-6 cursor-pointer text-sim-text-muted hover:bg-sim-bg hover:text-sim-text-strong"
+          >
+            ▶
           </button>
         </div>
-        <FlightProfileChart />
-      </section>
-
-      {/* Tab that stays visible on the left edge when the drawer is closed */}
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-controls="flight-profile-drawer"
-        title={open ? "Cerrar fase de vuelo" : "Abrir fase de vuelo"}
-        className="mt-3 flex w-6 cursor-pointer flex-col items-center gap-2 border border-l-0 border-sim-border bg-sim-surface py-2.5 text-[7px] tracking-[0.14em] text-sim-text-muted shadow-lg hover:text-sim-text-strong"
-      >
-        <span className="text-sim-accent">✈</span>
-        <span className="[writing-mode:vertical-rl] rotate-180">FLIGHT PHASE</span>
-        <span className="[writing-mode:vertical-rl] rotate-180 text-sim-accent">{info.shortLabel}</span>
-      </button>
+        <StatusChip on={!info.onGround}>{info.onGround ? "GND" : "AIR"}</StatusChip>
+        <StatusChip on={info.flapsExtended}>FLAPS {info.flapsExtended ? "EXT" : "UP"}</StatusChip>
+      </div>
+      <FlightProfileChart />
     </div>
   );
 }

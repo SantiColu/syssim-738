@@ -346,7 +346,6 @@ const TANK_LABEL: Record<Tp5TankId, { at: P }> = {
   inner2: { at: onSide("right", L(6.0, midChordC(6.0, 0.6))) },
   outer2: { at: onSide("right", L(11.0, midChordC(11.0, 0.42))) },
 };
-const QUANTITY_STEP_KG: Record<"inner" | "outer", number> = { inner: 500, outer: 250 };
 
 /** Transferencia por gravedad: verde, como los tanques de transferencia del TP. */
 export const XFER = "#a3e635";
@@ -430,24 +429,11 @@ Sólo deja pasar combustible hacia las bombas: mantiene llena la celda colectora
 }
 
 function TankLabel({ tank }: { tank: Tp5TankId }) {
-  const { state, dispatch } = useFuelTp5();
-  const { side, kind, label } = TP5_TANK_INFO[tank];
+  const { state } = useFuelTp5();
+  const { side, label } = TP5_TANK_INFO[tank];
   const { at } = TANK_LABEL[tank];
   const angle = side === "left" ? -LABEL_ANGLE : LABEL_ANGLE;
   const kg = state.quantityKg[tank];
-  const step = QUANTITY_STEP_KG[kind];
-  const button = (sign: -1 | 1, x: number) => (
-    <g
-      transform={`translate(${x} 0)`}
-      {...controlProps(`${sign > 0 ? "Agregar" : "Quitar"} ${step} kg en ${label}`, () =>
-        dispatch({ type: "setQuantity", tank, kg: kg + sign * step }),
-      )}
-    >
-      <title>{`${sign > 0 ? "Cargar" : "Quitar"} ${step} kg (atajo del simulador, como inyectar una falla)`}</title>
-      <circle r="0.95" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.2" />
-      <path d={sign > 0 ? "M -0.5 0 H 0.5 M 0 -0.5 V 0.5" : "M -0.5 0 H 0.5"} className="stroke-zinc-200" strokeWidth="0.2" />
-    </g>
-  );
   return (
     <g transform={`translate(${at[0]} ${at[1]}) rotate(${angle})`}>
       <title>{`${label} (${TP5_TANK_INFO[tank].name}): ${Math.round(kg)} kg de ${TP5_TANK_CAPACITY_KG[tank]} kg utilizables (TP5 2.4)`}</title>
@@ -457,8 +443,6 @@ function TankLabel({ tank }: { tank: Tp5TankId }) {
       <text y="1.05" textAnchor="middle" fontSize="1.05" className="pointer-events-none fill-zinc-400 font-sim-sans tabular-nums">
         {`${Math.round(kg)} kg`}
       </text>
-      {button(-1, -6.2)}
-      {button(1, 6.2)}
     </g>
   );
 }

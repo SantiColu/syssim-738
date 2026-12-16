@@ -1,20 +1,19 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { AIRCRAFT_VARIANTS, useAircraftVariant } from "../simulation/aircraft/aircraft-variant";
+import { useSidePanel, type SidePanelId } from "../simulation/aircraft/side-panel-store";
+import { useActiveFaults } from "../simulation/faults/active-faults";
 import { setSimSetting, useSimSettings, type FillSpeed } from "../simulation/sim-settings-store";
 import { SYSTEM_TABS, useSystemTab } from "./system-tab-context";
 
-const Icon = ({ children }: { children: React.ReactNode }) => (
-  <span className="mr-1.75 text-sim-accent">{children}</span>
-);
 
 /** ORIGINAL / TP5: which fuel system the airplane has. */
 function VariantSwitch() {
   const { variant, setVariant } = useAircraftVariant();
   return (
     <div
-      className="my-1.5 flex shrink-0 items-stretch border border-sim-border text-[8px] tracking-[0.12em] max-[560px]:text-[7px]"
+      className="my-1.5 mr-2.5 ml-auto flex shrink-0 items-stretch border border-sim-border text-[8px] tracking-[0.12em] max-[560px]:text-[7px]"
       role="radiogroup"
       aria-label="Versión del avión"
     >
@@ -108,7 +107,7 @@ function SettingsMenu() {
   }, [open]);
 
   return (
-    <div ref={rootRef} className="relative ml-auto flex">
+    <div ref={rootRef} className="relative flex">
       <button
         type="button"
         aria-label="Ajustes"
@@ -169,22 +168,82 @@ function SettingsMenu() {
   );
 }
 
+/** Botón con texto que abre y cierra uno de los paneles laterales. */
+function SidePanelButton({ id, label, title, icon, badge }: { id: SidePanelId; label: string; title: string; icon: ReactNode; badge?: ReactNode }) {
+  const { panel, toggle } = useSidePanel();
+  const open = panel === id;
+  return (
+    <button
+      type="button"
+      onClick={() => toggle(id)}
+      aria-expanded={open}
+      aria-controls={`side-panel-${id}`}
+      title={title}
+      className={`flex shrink-0 cursor-pointer items-center gap-1.5 border-0 border-r border-sim-border-subtle bg-transparent px-3 text-[9px] tracking-[0.12em] transition-colors hover:bg-white/5 hover:text-sim-text-strong max-[700px]:px-2.5 ${
+        open ? "bg-sim-accent/15 text-sim-accent shadow-[inset_0_-2px_var(--color-sim-accent)]" : "text-sim-text-muted"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icon}
+      </svg>
+      {/* En pantallas angostas queda solo el icono */}
+      <span className="max-[700px]:sr-only">{label}</span>
+      {badge}
+    </button>
+  );
+}
+
+/** ESTADO y FALLAS: los paneles del escenario, a la izquierda del header. */
+function SidePanelButtons() {
+  const faultCount = useActiveFaults().length;
+  return (
+    <div className="flex shrink-0">
+      <SidePanelButton
+        id="state"
+        label="STATE"
+        title="Estado del avión: fase de vuelo, fuentes y combustible"
+        icon={
+          <>
+            {/* Tres líneas con un deslizador cada una: los ajustes del escenario */}
+            <path d="M4 6h16M4 12h16M4 18h16" />
+            <circle cx="9" cy="6" r="2" className="fill-sim-bg" />
+            <circle cx="15" cy="12" r="2" className="fill-sim-bg" />
+            <circle cx="7" cy="18" r="2" className="fill-sim-bg" />
+          </>
+        }
+      />
+      <SidePanelButton
+        id="faults"
+        label="FAILURES"
+        title={faultCount > 0 ? `Fallas activas: ${faultCount}` : "Fallas: ninguna activa"}
+        icon={
+          <>
+            <path d="M12 3 2.5 20h19L12 3Z" />
+            <path d="M12 10v4M12 17h.01" />
+          </>
+        }
+        badge={
+          faultCount > 0 && (
+            <span className="min-w-3.5 bg-amber-400 px-1 text-center text-[8px] font-bold tabular-nums tracking-normal text-zinc-900">{faultCount}</span>
+          )
+        }
+      />
+    </div>
+  );
+}
+
 export function SimulatorHeader() {
   const { isActive, toggleTab } = useSystemTab();
   return (
     <header className="border-b border-sim-border-subtle bg-sim-bg">
-      <div className="flex h-9 gap-3.75 border-b border-sim-border-subtle">
-        <div className="flex items-center gap-2 pl-3.5 text-sim-text-strong max-[560px]:pl-1.75">
-          <span>
-            <strong className="block text-[11px] tracking-[0.13em] max-[560px]:text-[8px]">
-              AIRPLANE SYSTEM SIMULATOR
-            </strong>
-            <small className="block text-[8px] text-sim-text-muted">
-              B737-800 NG · CFM56-7B26
-            </small>
-          </span>
-        </div>
-        <VariantSwitch />
+      {/* Franja del título, angosta, arriba de la barra de controles */}
+      <div className="flex h-5 items-center gap-2 border-b border-sim-border-subtle px-3 text-[8px] tracking-[0.13em]">
+        <strong className="font-bold text-sim-text-strong">AIRPLANE SYSTEM SIMULATOR</strong>
+        <span className="text-sim-text-label max-[560px]:hidden">·</span>
+        <span className="text-sim-text-muted max-[560px]:hidden">B737-800 NG · CFM56-7B26</span>
+      </div>
+      <div className="flex h-9">
+        <SidePanelButtons />
         <nav
           className="flex h-9 max-[900px]:hidden [&>button]:border-0 [&>button]:border-r [&>button]:border-sim-border-subtle [&>button]:bg-transparent [&>button]:px-6.75 [&>button]:text-[9px] [&>button]:tracking-[0.1em] [&>button]:text-sim-text-muted"
           aria-label="Secciones"
@@ -205,12 +264,9 @@ export function SimulatorHeader() {
             </button>
           ))}
         </nav>
+        {/* Selector de modelo provisorio: a la derecha, junto a ajustes, hasta que se saque */}
+        <VariantSwitch />
         <SettingsMenu />
-      </div>
-      <div className="hidden min-[900px]:flex h-10.25 items-center [&>button]:h-8.5 [&>button]:border-0 [&>button]:border-r [&>button]:border-sim-border-subtle [&>button]:bg-transparent [&>button]:px-3.25 [&>button]:text-[9px] [&>button]:tracking-[0.1em] [&>button]:text-sim-text-muted">
-        <button className="ml-2.5">
-          <Icon>△</Icon> INSERT FAILURE
-        </button>
       </div>
     </header>
   );

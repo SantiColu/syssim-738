@@ -1,5 +1,5 @@
 import { CockpitView } from "./components/cockpit-view";
-import { FlightProfileDrawer } from "./components/flight-profile-drawer";
+import { SidePanels } from "./components/side-panels";
 import { SimulatorHeader } from "./components/simulator-header";
 import { SystemPanel } from "./components/system-panel";
 import { SystemTabProvider } from "./components/system-tab-context";
@@ -48,7 +48,7 @@ export default function Home() {
                     </div>
                   </div>
 
-                  <FlightProfileDrawer />
+                  <SidePanels />
                 </section>
               </main>
             </SystemTabProvider>

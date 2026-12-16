@@ -681,7 +681,6 @@ const TANK_LABEL: Record<TankId, { at: P; angle: number; name: string }> = {
   center: { at: [387, 248.6], angle: 0, name: "CENTER" },
   tank2: { at: pt(X(10.8), Y(midChordC(10.8, 0.42))), angle: LABEL_ANGLE, name: "TANK 2" },
 };
-const QUANTITY_STEP_KG: Record<TankId, number> = { tank1: 250, center: 1000, tank2: 250 };
 
 // ---------------------------------------------------------------------------
 // Colours
@@ -1066,24 +1065,11 @@ function TankValves() {
   );
 }
 
-/** Quantity readout and − / + buttons (injects a fuel load, like the other faults). */
+/** Nombre y cantidad del tanque (la carga se ajusta desde el panel de estado del avión). */
 function TankLabel({ tank }: { tank: TankId }) {
-  const { state, dispatch } = useFuel();
+  const { state } = useFuel();
   const { at, angle, name } = TANK_LABEL[tank];
   const kg = state.quantityKg[tank];
-  const step = QUANTITY_STEP_KG[tank];
-  const button = (sign: -1 | 1, x: number) => (
-    <g
-      transform={`translate(${x} 0)`}
-      {...controlProps(`${sign > 0 ? "Agregar" : "Quitar"} ${step} kg en ${name}`, () =>
-        dispatch({ type: "setQuantity", tank, kg: kg + sign * step }),
-      )}
-    >
-      <title>{`${sign > 0 ? "Cargar" : "Quitar"} ${step} kg (atajo del simulador, como inyectar una falla)`}</title>
-      <circle r="0.95" className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent" strokeWidth="0.2" />
-      <path d={sign > 0 ? "M -0.5 0 H 0.5 M 0 -0.5 V 0.5" : "M -0.5 0 H 0.5"} className="stroke-zinc-200" strokeWidth="0.2" />
-    </g>
-  );
   return (
     <g transform={`translate(${at[0]} ${at[1]}) rotate(${angle})`}>
       <title>{`${name}: ${Math.round(kg)} kg de ${TANK_CAPACITY_KG[tank]} kg utilizables (FCOM 12.20.4)`}</title>
@@ -1093,8 +1079,6 @@ function TankLabel({ tank }: { tank: TankId }) {
       <text y="1.05" textAnchor="middle" fontSize="1.05" className="pointer-events-none fill-zinc-400 font-sim-sans tabular-nums">
         {`${Math.round(kg)} kg`}
       </text>
-      {button(-1, -6.2)}
-      {button(1, 6.2)}
     </g>
   );
 }
