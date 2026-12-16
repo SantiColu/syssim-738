@@ -1342,31 +1342,80 @@ Estado: ${open ? "ABIERTA" : "CERRADA"}${stuck ? " · TRABADA (no sigue su coman
   );
 }
 
-/** Caja rotulada de un equipo (intercambiadores, HMU, FQPU): borde blanco, texto chico. */
-function EquipmentBox({
-  at,
-  width,
-  height,
-  label,
-  title,
-  color = "#ffffff",
-  fontSize = 0.72,
-}: {
-  at: P;
-  width: number;
-  height: number;
-  label: string;
-  title: string;
-  color?: string;
-  fontSize?: number;
-}) {
+/**
+ * Caja de un equipo (intercambiadores, HMU, FQPU): borde blanco y adentro un
+ * glifo que muestra cómo funciona, sin letras (el nombre va en el tooltip).
+ * Los glifos se dibujan en un marco propio (`GLYPH_FRAME_W` de ancho) y se
+ * escalan al ancho de la caja.
+ */
+function EquipmentBox({ at, width, height, title, children }: { at: P; width: number; height: number; title: string; children: ReactNode }) {
   return (
     <g transform={`translate(${at[0]} ${at[1]})`}>
       <title>{title}</title>
-      <rect x={-width / 2} y={-height / 2} width={width} height={height} rx="0.3" className="fill-sim-surface" stroke={color} strokeWidth="0.2" />
-      <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize={fontSize} fontWeight="bold" fill={color} className="pointer-events-none font-sim-sans">
-        {label}
-      </text>
+      <rect x={-width / 2} y={-height / 2} width={width} height={height} rx="0.3" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
+      <g transform={`scale(${r2(width / GLYPH_FRAME_W)})`} className="pointer-events-none">
+        {children}
+      </g>
+    </g>
+  );
+}
+
+/** Ancho del marco en que se dibujan los glifos de equipo (caja de 3,2 × 2,2). */
+const GLYPH_FRAME_W = 3.2;
+const GLYPH_DIM = "#a1a1aa";
+
+/** Serpentín de intercambio con una onda de generador en la esquina: IDG oil cooler. */
+function IdgCoolerGlyph() {
+  return (
+    <g fill="none">
+      <path d="M -1.2 0.45 H -0.8 L -0.6 -0.6 L -0.2 0.6 L 0.2 -0.6 L 0.6 0.6 L 0.8 -0.45 H 1.2" stroke="#ffffff" strokeWidth="0.13" strokeLinejoin="round" />
+      <circle cx="1.05" cy="-0.55" r="0.33" className="fill-sim-surface" stroke={GLYPH_DIM} strokeWidth="0.1" />
+      <path d="M 0.85 -0.55 Q 0.95 -0.8 1.05 -0.55 T 1.25 -0.55" stroke={GLYPH_DIM} strokeWidth="0.09" />
+    </g>
+  );
+}
+
+/** Carcasa y tubos con deflectores y una gota de aceite: fuel/oil heat exchanger. */
+function FuelOilHxGlyph() {
+  return (
+    <g>
+      <path d="M -1.3 -0.5 H 0.5 M -1.3 0 H 0.5 M -1.3 0.5 H 0.5" stroke="#ffffff" strokeWidth="0.11" />
+      <path d="M -0.7 -0.85 V -0.25 M -0.1 0.25 V 0.85" stroke="#71717a" strokeWidth="0.1" />
+      <path d="M 1.05 -0.55 Q 1.4 0.05 1.05 0.35 Q 0.7 0.05 1.05 -0.55 Z" fill={GLYPH_DIM} />
+    </g>
+  );
+}
+
+/** Tres ondas de calor que suben: servo fuel heater. */
+function HeaterGlyph() {
+  return (
+    <path
+      d="M -0.6 0.55 Q -0.85 0.25 -0.6 0 T -0.6 -0.55 M 0 0.55 Q -0.25 0.25 0 0 T 0 -0.55 M 0.6 0.55 Q 0.35 0.25 0.6 0 T 0.6 -0.55"
+      fill="none"
+      stroke="#fb923c"
+      strokeWidth="0.13"
+      strokeLinecap="round"
+    />
+  );
+}
+
+/** Rotor de turbina del caudalímetro: transmisor de fuel flow. */
+function FlowMeterGlyph() {
+  return (
+    <g fill="none" stroke="#ffffff">
+      <circle r="0.6" strokeWidth="0.12" />
+      <path d="M 0 0 Q 0.3 -0.2 0.25 -0.5 M 0 0 Q -0.3 0.2 -0.25 0.5 M 0 0 Q 0.2 0.3 0.5 0.25 M 0 0 Q -0.2 -0.3 -0.5 -0.25" strokeWidth="0.11" strokeLinecap="round" />
+    </g>
+  );
+}
+
+/** Un chip con patas y un punto de dato: procesador (FQPU). */
+function ProcessorGlyph() {
+  return (
+    <g>
+      <rect x="-0.6" y="-0.45" width="1.2" height="0.9" rx="0.1" fill="none" stroke="#ffffff" strokeWidth="0.11" />
+      <path d="M -0.3 -0.45 V -0.75 M 0 -0.45 V -0.75 M 0.3 -0.45 V -0.75 M -0.3 0.45 V 0.75 M 0 0.45 V 0.75 M 0.3 0.45 V 0.75 M -0.6 0 H -1 M 0.6 0 H 1" stroke={GLYPH_DIM} strokeWidth="0.09" />
+      <circle r="0.12" fill="#3b6bff" />
     </g>
   );
 }
@@ -1452,53 +1501,58 @@ export function EngineFuelCircuit({
         <title>{`Bomba de combustible del motor ${n} (caja de accesorios): etapa LP de baja presión y etapa HP de engranajes · ${running ? "girando" : "detenida"}`}</title>
         <rect x={-pumpHalf.w} y={-pumpHalf.h} width={pumpHalf.w * 2} height={pumpHalf.h * 2} rx="0.35" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.22" />
         <line x1={-pumpHalf.w} x2={pumpHalf.w} y1="0" y2="0" stroke="#71717a" strokeWidth="0.12" />
-        <text y="-0.72" textAnchor="middle" dominantBaseline="middle" fontSize="0.6" fontWeight="bold" fill={running ? FUEL : "#a1a1aa"} className="pointer-events-none font-sim-sans">
-          HP
-        </text>
-        <text y="0.8" textAnchor="middle" dominantBaseline="middle" fontSize="0.6" fontWeight="bold" fill={running ? FUEL : "#a1a1aa"} className="pointer-events-none font-sim-sans">
-          LP
-        </text>
+        {/* Etapa HP: dos engranajes; etapa LP: impulsor centrífugo */}
+        <g fill="none" stroke={running ? FUEL : "#a1a1aa"} className="pointer-events-none">
+          <circle cx="-0.42" cy="-0.75" r="0.42" strokeWidth="0.12" />
+          <circle cx="0.42" cy="-0.75" r="0.42" strokeWidth="0.12" strokeDasharray="0.16 0.1" />
+          <circle cy="0.75" r="0.55" strokeWidth="0.12" />
+          <path d="M 0 0.75 Q 0.28 0.44 0.47 0.48 M 0 0.75 Q -0.28 1.06 -0.47 1.02 M 0 0.75 Q 0.31 1.02 0.27 1.22 M 0 0.75 Q -0.31 0.48 -0.27 0.28" strokeWidth="0.1" strokeLinecap="round" />
+        </g>
       </g>
       <EquipmentBox
         at={s([loopX, idgY])}
         width={2.2}
         height={1.6}
-        label="IDG"
-        fontSize={0.62}
         title={`IDG oil cooler · motor ${n}: el combustible de la etapa LP enfría el aceite del generador (IDG)`}
-      />
+      >
+        <IdgCoolerGlyph />
+      </EquipmentBox>
       <EquipmentBox
         at={s([loopX, fohxY])}
         width={2.2}
         height={1.6}
-        label="OIL"
-        fontSize={0.62}
         title={`Fuel/oil heat exchanger · motor ${n}: enfría el aceite del motor y calienta el combustible antes del filtro`}
-      />
+      >
+        <FuelOilHxGlyph />
+      </EquipmentBox>
       <EquipmentBox
         at={s(heater)}
         width={2}
         height={1.2}
-        label="SFH"
-        fontSize={0.55}
         title={`Servo fuel heater · motor ${n}: calienta con aceite el combustible de los servos de la HMU`}
-      />
+      >
+        <HeaterGlyph />
+      </EquipmentBox>
       <g transform={`translate(${s([hpX, hmuY]).join(" ")})`}>
         <title>{`HMU (hydromechanical unit) · motor ${n}: dosifica el combustible a los inyectores según la EEC; contiene la engine fuel shutoff valve`}</title>
         <rect x={-hmuHalf.w} y={-hmuHalf.h} width={hmuHalf.w * 2} height={hmuHalf.h * 2} rx="0.3" className="fill-sim-surface" stroke="#ffffff" strokeWidth="0.2" />
-        <text y={-hmuHalf.h + 0.55} textAnchor="middle" dominantBaseline="middle" fontSize="0.55" fontWeight="bold" fill="#ffffff" className="pointer-events-none font-sim-sans">
-          HMU
-        </text>
+        {/* Aguja dosificadora entrando en su asiento (la shutoff valve va más abajo) */}
+        <g transform={`translate(0 ${r2(-hmuHalf.h + 0.95)})`} className="pointer-events-none">
+          <path d="M -0.9 -0.35 H -0.25 M 0.25 -0.35 H 0.9" stroke="#ffffff" strokeWidth="0.14" />
+          <path d="M 0 0.15 L -0.22 -0.5 H 0.22 Z" fill="#ffffff" />
+          <path d="M 0 0.15 V 0.55" stroke="#ffffff" strokeWidth="0.12" />
+          <path d="M -0.4 0.6 H 0.4" stroke={GLYPH_DIM} strokeWidth="0.1" />
+        </g>
       </g>
       <ShutoffValve x={vx} y={vy} open={engineValveOpen} title={engineValveTitle} />
       <EquipmentBox
         at={s([hpX, ffY])}
         width={2}
         height={1.2}
-        label="FF"
-        fontSize={0.55}
         title={`Transmisor de fuel flow · motor ${n}: mide el caudal a los inyectores (indicación FF y FUEL USED, que se integra de este caudal; error ~12 % en ralentí, < 0,5 % en crucero)`}
-      />
+      >
+        <FlowMeterGlyph />
+      </EquipmentBox>
       <g
         transform={`translate(${fx} ${fy})`}
         data-sensor-id={filterSensorId}
@@ -1962,7 +2016,7 @@ function NgsAirArrow({ x, y0, y1, color, active, title }: { x: number; y0: numbe
 }
 
 /** Caja rotulada de un componente de la cadena (ozone converter, intercambiador, ASM). */
-function NgsBox({ x, width, label, color, children }: { x: number; width: number; label: string; color: string; children?: ReactNode }) {
+function NgsBox({ x, width, glyph, children }: { x: number; width: number; glyph: ReactNode; children?: ReactNode }) {
   return (
     <g transform={`translate(${x} ${NGS_Y})`}>
       {children}
@@ -1975,12 +2029,26 @@ function NgsBox({ x, width, label, color, children }: { x: number; width: number
         className="fill-sim-surface stroke-white transition-colors group-hover:stroke-sim-accent"
         strokeWidth="0.22"
       />
-      <text textAnchor="middle" dominantBaseline="middle" y="0.05" fontSize="0.85" fontWeight="bold" fill={color} className="pointer-events-none font-sim-sans">
-        {label}
-      </text>
+      <g className="pointer-events-none">{glyph}</g>
     </g>
   );
 }
+
+/** Panal del catalizador: ozone converter. */
+const OZONE_GLYPH = (
+  <g fill="none" stroke="#ffffff" strokeWidth="0.1" strokeLinejoin="round">
+    <path d="M -0.3 -0.52 L 0 -0.69 L 0.3 -0.52 V -0.17 L 0 0 L -0.3 -0.17 Z" />
+    <path d="M -0.6 0 L -0.3 -0.17 L 0 0 V 0.35 L -0.3 0.52 L -0.6 0.35 Z" />
+    <path d="M 0 0 L 0.3 -0.17 L 0.6 0 V 0.35 L 0.3 0.52 L 0 0.35 Z" />
+  </g>
+);
+/** Núcleo cuadrado de flujo cruzado: intercambiador aire-aire del NGS. */
+const CROSSFLOW_GLYPH = (
+  <g>
+    <path d="M -0.8 -0.7 H 0.8 V 0.7 H -0.8 Z" fill="none" stroke="#71717a" strokeWidth="0.09" />
+    <path d="M -0.8 -0.7 L 0.8 0.7 M -0.8 0.7 L 0.8 -0.7" stroke="#ffffff" strokeWidth="0.12" />
+  </g>
+);
 
 /** Válvula de dos posiciones de la cadena: la barra a lo largo del ducto si está abierta. */
 function NgsValve({ x, open, title }: { x: number; open: boolean; title: string }) {
@@ -2029,12 +2097,12 @@ export function NgsChain({
       {segment(right("ozone"), left("hx"), getTemperatureColor(bleedC), "NGS · aire de sangrado sin ozono hacia el intercambiador")}
       {segment(right("hx"), left("asm"), getTemperatureColor(NGS_HX_OUT_C), `NGS · aire enfriado a ${NGS_HX_OUT_C} °C: filtro y overtemperature shutoff valve`)}
       {segment(right("asm"), NGS_NEA_OUT[0], NEA, "NGS · NEA del ASM por la high flow valve")}
-      <NgsBox x={NGS_AT.ozone} width={NGS_BOX.ozone} label="O₃" color="#ffffff">
+      <NgsBox x={NGS_AT.ozone} width={NGS_BOX.ozone} glyph={OZONE_GLYPH}>
         <title>NGS · ozone converter: convierte por catálisis el ozono del aire de sangrado en oxígeno (protege las membranas del ASM)</title>
       </NgsBox>
       <NgsAirArrow x={NGS_AT.hx} y0={NGS_Y - 3.4} y1={NGS_Y - NGS_BOX_HEIGHT / 2} color={RAM_AIR} active={operating} title="NGS · entrada de ram air al intercambiador (la ram air valve la modula)" />
       <NgsAirArrow x={NGS_AT.hx} y0={NGS_Y + NGS_BOX_HEIGHT / 2} y1={NGS_Y + 2.8} color={EXHAUST} active={operating} title="NGS · escape del ram air del intercambiador, al exterior (lado interior trasero)" />
-      <NgsBox x={NGS_AT.hx} width={NGS_BOX.hx} label="HX" color="#ffffff">
+      <NgsBox x={NGS_AT.hx} width={NGS_BOX.hx} glyph={CROSSFLOW_GLYPH}>
         <title>{`NGS · heat exchanger aire-aire: el ram air enfría el sangrado a ${NGS_HX_OUT_C} °C`}</title>
       </NgsBox>
       <g transform={`translate(${NGS_AT.filter} ${NGS_Y})`}>
@@ -2048,7 +2116,17 @@ export function NgsChain({
       />
       <NgsAirArrow x={NGS_AT.asm + 0.8} y0={NGS_Y + NGS_BOX_HEIGHT / 2} y1={NGS_Y + 2.8} color={EXHAUST} active={operating} title="NGS · escape del ASM al exterior: aire enriquecido en oxígeno, CO₂ y agua" />
       <g data-sensor-id={sensorId} {...controlProps(`Nitrogen generation system: ${NGS_TEXT[status]}`, onCycle)}>
-        <NgsBox x={NGS_AT.asm} width={NGS_BOX.asm} label="ASM" color={NEA}>
+        <NgsBox
+          x={NGS_AT.asm}
+          width={NGS_BOX.asm}
+          glyph={
+            // Haz de fibras huecas, en el color del NEA
+            <g>
+              <path d="M -1.3 -0.55 H 1.3 M -1.3 0 H 1.3 M -1.3 0.55 H 1.3" stroke={NEA} strokeWidth="0.1" />
+              {[-1.3, 1.3].flatMap((cx) => [-0.55, 0, 0.55].map((cy) => <circle key={`${cx}${cy}`} cx={cx} cy={cy} r="0.15" className="fill-sim-surface" stroke={NEA} strokeWidth="0.08" />))}
+            </g>
+          }
+        >
           <title>{`NGS · air separation module (membranas de fibra hueca): separa el aire en NEA y aire enriquecido en oxígeno
 ${note}
 Estado: ${operating ? "FUNCIONANDO" : "apagado"}
@@ -2297,11 +2375,16 @@ export function HydraulicHeatExchanger({ side, tankName }: { side: FeedSide; tan
 El fluido de las bombas hidráulicas se enfría con el combustible y lo calienta
 En tierra hacen falta 760 kg en el ${tankName} para operar la bomba eléctrica (EMDP) del sistema ${system}: ~30 cm de combustible sobre el intercambiador. En vuelo no hay restricción
 Estación a lo largo del ala estimada`}</title>
-        {/* Rótulo adentro de la caja: en la raíz del tanque no hay lugar para uno aparte */}
         <rect x="-1.45" y="-0.65" width="2.9" height="1.3" rx="0.3" className="fill-sim-surface stroke-white" strokeWidth="0.18" />
-        <text y="0.05" textAnchor="middle" dominantBaseline="middle" fontSize="0.68" fontWeight="bold" fill={HYDRAULIC} className="pointer-events-none font-sim-sans">
-          {`HYD ${system}`}
-        </text>
+        {/* Serpentín del fluido hidráulico; el sistema (A/B) va en el tooltip */}
+        <path
+          d="M -1.1 0.3 H -0.9 V -0.3 H -0.45 V 0.3 H 0 V -0.3 H 0.45 V 0.3 H 0.9 V -0.3 H 1.1"
+          fill="none"
+          stroke={HYDRAULIC}
+          strokeWidth="0.13"
+          strokeLinejoin="round"
+          className="pointer-events-none"
+        />
       </g>
     </g>
   );
@@ -2344,14 +2427,14 @@ export function AirframeFuelEquipment({ apuLineX }: { apuLineX: number }) {
     <g>
       <EquipmentBox
         at={FQPU_AT}
-        width={4.4}
+        width={3.2}
         height={2}
-        label="FQPU"
-        fontSize={0.7}
         title={`Fuel quantity processor unit (FQPU) · bahía electrónica delantera, debajo de la columna de control del comandante
 Recibe las 32 sondas (tank units) y los 3 compensadores del FQIS, calcula la masa de cada tanque y la manda al display (vía DEU), a la FMC y al panel de carga P15
 Con una falla que degrada la precisión más de 5 % deja en blanco la indicación de ese tanque`}
-      />
+      >
+        <ProcessorGlyph />
+      </EquipmentBox>
       {INCLINOMETERS.map(({ axis, at }) => (
         <g key={axis} transform={`translate(${at[0]} ${at[1]})`}>
           <title>{`Inclinómetro de ${axis === "pitch" ? "cabeceo" : "alabeo"} · pared delantera del hueco del tren, junto al reservorio hidráulico
