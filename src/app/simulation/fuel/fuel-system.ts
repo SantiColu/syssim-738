@@ -561,6 +561,12 @@ export type FuelSystemAction =
   | { type: "startApu" }
   | { type: "stopApu" }
   | { type: "setFuelingDoor"; open: boolean }
+  /**
+   * Quien carga se aleja del panel (se cierra su popover): la puerta queda
+   * abierta mientras haya una fueling valve en OPEN, porque cerrarla corta la
+   * energía del panel y cierra las válvulas en plena carga.
+   */
+  | { type: "leaveFuelingPanel" }
   | { type: "setFuelingTest"; position: FuelingTestPosition }
   | { type: "setFuelingValveSwitch"; tank: TankId; open: boolean }
   | { type: "setManualDefuelValve"; open: boolean }
@@ -601,14 +607,13 @@ export function fuelFlows(state: FuelSystemState, seconds: number): Record<TankI
     if (state.fuelTruckConnected) {
       for (const tank of filling) delta[tank] += (REFUEL_FLOW_KG_S * seconds) / filling.length;
     } else {
-      // Ground transfer: the pumps push through the defuel valve into the open fueling valves
+      // Ground transfer: the pumps push through the defuel valve into the open
+      // fueling valves. A tank can be both source and destination (crossfeed
+      // open, both main tanks feeding): only the other sources' share moves.
       const feed = transferFeed(state);
       const kg = TRANSFER_FLOW_PER_PUMP_KG_S * feed.pumps.length * seconds;
-      const into = filling.filter((tank) => !feed.tanks.includes(tank));
-      if (into.length > 0) {
-        drawFrom(feed.tanks, kg);
-        for (const tank of into) delta[tank] += kg / into.length;
-      }
+      drawFrom(feed.tanks, kg);
+      for (const tank of filling) delta[tank] += kg / filling.length;
     }
   }
   return delta;
@@ -649,6 +654,9 @@ function applyAction(state: FuelSystemState, action: FuelSystemAction): FuelSyst
       return { ...state, running: { ...state.running, apu: false } };
     case "setFuelingDoor":
       return { ...state, fuelingDoorOpen: action.open };
+    case "leaveFuelingPanel":
+      if (!state.fuelingDoorOpen || TANKS.some((tank) => state.fuelingValveSwitches[tank])) return state;
+      return { ...state, fuelingDoorOpen: false };
     case "setFuelingTest":
       return { ...state, fuelingTest: action.position };
     case "setFuelingValveSwitch":

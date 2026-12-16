@@ -196,6 +196,44 @@ describe("sistema de combustible del TP5 (alternativa B)", () => {
     expect(state.quantityKg.outer1).toBeCloseTo(1000 + 2 * PUMP_FLOW_KG_S * 10, 6);
   });
 
+  it("transferencia en tierra a un tanque que también alimenta (crossfeed abierto): pasa la parte del otro lado", () => {
+    const state = run(
+      { type: "stopEngine", engine: "eng1" },
+      { type: "stopEngine", engine: "eng2" },
+      { type: "setQuantity", tank: "inner1", kg: 5000 },
+      { type: "setCrossfeed", open: true },
+      ...valveTravel("crossfeed", "spar1", "spar2"),
+      { type: "setManualDefuelValve", open: true },
+      { type: "setFuelingDoor", open: true },
+      { type: "setFuelingValveSwitch", tank: "inner1", open: true },
+    );
+    expect(getFuelTp5Indications(state).fueling.valveOpen.inner1).toBe(true);
+    const after = from(state, { type: "tick", seconds: 10 });
+    const moved = (4 * PUMP_FLOW_KG_S * 10) / 2;
+    expect(after.quantityKg.inner1).toBeCloseTo(5000 + moved, 6);
+    expect(after.quantityKg.inner2).toBeCloseTo(INITIAL_FUEL_SYSTEM_TP5.quantityKg.inner2 - moved, 6);
+  });
+
+  it("dejar el panel con una válvula en OPEN no cierra la puerta: la carga sigue", () => {
+    const fueling = run(
+      { type: "setFuelTruck", connected: true },
+      { type: "setFuelingDoor", open: true },
+      { type: "setFuelingValveSwitch", tank: "outer2", open: true },
+      { type: "setQuantity", tank: "outer2", kg: 0 },
+      { type: "leaveFuelingPanel" },
+    );
+    expect(fueling.fuelingDoorOpen).toBe(true);
+    expect(getFuelTp5Indications(fueling).fueling.valveOpen.outer2).toBe(true);
+    const after = from(fueling, { type: "tick", seconds: 10 });
+    expect(after.quantityKg.outer2).toBeCloseTo(REFUEL_FLOW_KG_S * 10, 6);
+    const done = from(
+      after,
+      { type: "setFuelingValveSwitch", tank: "outer2", open: false },
+      { type: "leaveFuelingPanel" },
+    );
+    expect(done.fuelingDoorOpen).toBe(false);
+  });
+
   it("APU: sale del colector izquierdo y arranca por succión sin bombas", () => {
     const state = run(...pumpsOff("p1a", "p1b", "p2a", "p2b"), { type: "startApu" });
     expect(state.running.apu).toBe(true);

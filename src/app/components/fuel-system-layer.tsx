@@ -1422,13 +1422,15 @@ function EngineSupply({ engine }: { engine: EngineId }) {
   const s = (p: P) => onSide(side, p);
   const sparOpen = state.valveOpen[engine === "eng1" ? "spar1" : "spar2"];
   const lights = indications.engines[engine];
-  const supply: FeedKind = sparOpen ? lights.feed.kind : "none";
+  // Suction only exists while the engine draws fuel; pump pressure is there anyway
+  const lineKind: FeedKind = lights.feed.kind === "suction" && !state.running[engine] ? "none" : lights.feed.kind;
+  const supply: FeedKind = sparOpen ? lineKind : "none";
   const clogged = state.filterClogged[engine];
   return (
     <g data-fuel-zone={engine}>
       <FuelLine
         points={[s(LEFT.manifoldEnd), s([LEFT.sparValve[0], LEFT.manifoldEnd[1]]), s(LEFT.sparValve)]}
-        state={lights.feed.kind}
+        state={lineKind}
         flowing={state.running[engine]}
         tier="major"
         title={`Manifold de alimentación ${n} → spar valve (larguero delantero, afuera del pilón)`}
@@ -1591,6 +1593,8 @@ function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
   const galleryLive = truck || flows.some((flow) => flow !== 0);
   const defuelOpen = state.manualDefuelValveOpen;
   const defueling = fueling.defuelFeed.kind !== "none";
+  // The defueling line holds fuel with its valve open and pressure on one end: truck or right manifold
+  const defuelLineLive = defuelOpen && (truck || indications.engines.eng2.feed.kind === "pressure");
   const transfer = !truck && fueling.transferFeed.kind === "pressure" && Object.values(fueling.valveOpen).some(Boolean);
   const tankName = (tank: TankId) => (tank === "center" ? "tanque central" : `tanque ${tank === "tank1" ? "1" : "2"}`);
   return (
@@ -1612,7 +1616,7 @@ function FuelingStation({ onOpenPanel }: { onOpenPanel: () => void }) {
         );
       })}
       <FuelLine
-        points={[RECEPTACLE, galleryAt(7.7)]}
+        points={fueling.defuelFeed.kind !== "none" ? [galleryAt(7.7), RECEPTACLE] : [RECEPTACLE, galleryAt(7.7)]}
         color={REFUEL}
         state={truck ? "active" : "none"}
         flowing={truck && (flows.some((flow) => flow !== 0))}
@@ -1651,7 +1655,7 @@ Se cierra sola con el tanque lleno (float switch)`}</title>
       <FuelLine
         points={DEFUEL_LINE}
         color={REFUEL}
-        state={defuelOpen ? "active" : "none"}
+        state={defuelLineLive ? "active" : "none"}
         flowing={transfer || defueling}
         tier="minor"
         dash="1 0.5"
@@ -2330,12 +2334,16 @@ export function FuelingPanelPopover({
   );
 }
 
-/** The fueling panel door is open while its popover is: that powers the panel. */
+/**
+ * Opening the popover opens the panel door, which powers the panel. Closing it
+ * leaves the door open while a fueling valve switch is OPEN (the refueling
+ * goes on and the lines can be seen); with every switch CLOSED it shuts.
+ */
 function FuelingDoor() {
   const { dispatch } = useFuel();
   useEffect(() => {
     dispatch({ type: "setFuelingDoor", open: true });
-    return () => dispatch({ type: "setFuelingDoor", open: false });
+    return () => dispatch({ type: "leaveFuelingPanel" });
   }, [dispatch]);
   return null;
 }
